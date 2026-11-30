@@ -7,11 +7,11 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.24-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
-[![Release](https://img.shields.io/badge/released-19_Nov_2026-22c55e?style=for-the-badge)](#-release-channel)
+[![Version](https://img.shields.io/badge/version-1.1.25-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Release](https://img.shields.io/badge/released-30_Nov_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
-[![Providers](https://img.shields.io/badge/providers-28-f472b6?style=for-the-badge)](#-28-built-in-providers)
+[![Providers](https://img.shields.io/badge/providers-29-f472b6?style=for-the-badge)](#-29-built-in-providers)
 [![PWA](https://img.shields.io/badge/PWA-installable-0ea5e9?style=for-the-badge)](#-pwa--offline)
 [![No key](https://img.shields.io/badge/default-FLM_Free_·_no_key-FFDD00?style=for-the-badge&labelColor=111827)](#-free-ai-without-a-key)
 
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.24` |
+| **Current stable version** | `1.1.25` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v28` |
+| **Service worker cache** | `tanzir-ai-v29` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -40,7 +40,7 @@ Every release keeps the version in `package.json`, `manifest.json`, `version.jso
 <table>
   <tr>
     <td align="center" width="34%"><img src="./docs/screenshot-chat.png" alt="Chat with তানজীর" width="100%" /><br/><sub><b>Chat</b> — streaming Markdown replies</sub></td>
-    <td align="center" width="34%"><img src="./docs/screenshot-providers.png" alt="Providers & API keys" width="100%" /><br/><sub><b>Providers</b> — 28 built-in + custom</sub></td>
+    <td align="center" width="34%"><img src="./docs/screenshot-providers.png" alt="Providers & API keys" width="100%" /><br/><sub><b>Providers</b> — 29 built-in + custom</sub></td>
     <td align="center" width="34%"><img src="./docs/screenshot-settings.png" alt="Settings" width="100%" /><br/><sub><b>Settings</b> — locked identity, temperature, streaming</sub></td>
   </tr>
 </table>
@@ -51,7 +51,7 @@ Every release keeps the version in `package.json`, `manifest.json`, `version.jso
 
 | | |
 |---|---|
-| ⚡ **Zero-setup start** — open the app and chat with **FLM Free**; no key, no signup. | 🔑 **28 AI providers** — OpenAI-compatible + native Anthropic, plus custom endpoints. |
+| ⚡ **Zero-setup start** — open the app and chat with **FLM Free**; no key, no signup. | 🔑 **29 AI providers** — OpenAI-compatible + native Anthropic, plus custom endpoints. |
 | 🌐 **Bengali-first UI** — Bengali + English replies, Bengali setup guide included. | 🧠 **Smart replies** — streaming output, Markdown tables, code highlighting, reasoning blocks. |
 | 💾 **Local-first history** — IndexedDB by default; Puter KV when signed in; isolated per browser + provider + key. | 📎 **Attachments** — images downscaled to 1280px, text files read (8k chars), Puter FS uploads. |
 | 🔊 **Voice in & out** — 🎤 speak to type (bn/en/hi/ur/ar) and the **Speak** button reads replies aloud. | 🎓 **“Learn” corrections** — saved locally, and optionally synced to Turso/Supabase when deployed on Vercel so replies keep improving. |
@@ -120,6 +120,7 @@ PORT=3001 npm start
 | **OmniRoute Gateway** | ❌ | `https://omniroute.online/v1/chat/completions`, model `auto`. Auto-failover across free models when one is rate-limited. |
 | **Puter (cloud)** | ❌* | Click **Continue with Puter** — a free temporary account can be created automatically. |
 | **Ollama / LM Studio** | ❌ | Local endpoints at `localhost:11434` / `localhost:1234`. |
+| **Laya Decision (local)** | ❌ | On-device typed decision router at `127.0.0.1:8765`; see [laya/README.md](laya/README.md). |
 
 > \* Puter may ask you to sign in for cloud models; no payment or API key is required for the free flow.
 
@@ -139,7 +140,7 @@ Other free-key providers: **Agnes AI** (optional direct entry; `agnes-2.5-flash`
 
 ---
 
-## 🧩 28 Built-in Providers
+## 🧩 29 Built-in Providers
 
 <details open>
 <summary><b>No key required (5)</b></summary>
@@ -151,6 +152,7 @@ Other free-key providers: **Agnes AI** (optional direct entry; `agnes-2.5-flash`
 | Puter (cloud) | Puter.js |
 | Ollama (local) | `localhost:11434/v1/chat/completions` |
 | LM Studio (local) | `localhost:1234/v1/chat/completions` |
+| Laya Decision (local) | `127.0.0.1:8765/v1/chat/completions` |
 
 </details>
 
@@ -317,7 +319,7 @@ The experimental `/proxy-api` is **disabled by default**; enable with
 tanzir-ai/
 ├─ index.html              # app shell (loads db.js + dist/app.bundle.js)
 ├─ styles.css              # cyberpunk theme, responsive + PWA safe areas
-├─ app.js                  # main app source (28 providers, chat, PWA, update watcher)
+├─ app.js                  # main app source (29 providers, chat, PWA, update watcher)
 ├─ db.js                   # IndexedDB wrapper + optional cloud "Learn" sync
 ├─ server.js               # zero-dependency static server + local /api routes
 ├─ api/                    # Vercel Functions: /api/learn, /api/health
@@ -326,6 +328,7 @@ tanzir-ai/
 ├─ supabase/schema.sql     # Supabase table + RLS
 ├─ vercel.json · .env.example
 ├─ git-watcher.js          # optional local commit watcher
+├─ laya/                   # optional local Laya decision service (Python)
 ├─ sw.js · manifest.json   # PWA shell
 ├─ version.json            # update notice (bumped per release)
 ├─ dist/                   # built bundle + deployable copy
@@ -364,7 +367,16 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.24 — current stable · 19 Nov 2026</b></summary>
+<summary><b>v1.1.25 — current stable · 30 Nov 2026</b></summary>
+
+- 🧠 **Laya Decision Engine** — optional 29th provider: keyless, on-device typed decisions (task, generation need, injection risk, route) via `laya/laya_service.py`; see [laya/README.md](laya/README.md).
+- 🛡️ Gate on Laya's calibrated `route`, not a raw confidence number; ambiguous inputs go to review/generative fallback.
+- 🛠️ Service worker cache bumped to **tanzir-ai-v29**.
+
+</details>
+
+<details>
+<summary><b>v1.1.24 — 19 Nov 2026</b></summary>
 
 - 🐛 **Agnes AI “not working” fixed** — the direct Agnes entry is optional; the default **FLM Free → Auto** path needs no key and already reaches free Agnes models. If you select direct Agnes without a key, Send now focuses the key field and explains both choices, and the failed attempt stays out of history. A pasted-but-unsaved key is saved automatically when you press Send.
 - 💬 **Specific error messages** — missing key, invalid key (401/403 with provider detail), HTTP 400, rate limit, server and stream errors, and empty replies each explain the cause and the next step.

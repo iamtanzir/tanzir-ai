@@ -1,16 +1,13 @@
 {
-  "version": "1.1.24",
+  "version": "1.1.25",
   "channel": "Stable",
-  "date": "2026-11-19",
-  "released": "19 Nov 2026",
-  "note": "Stable release v1.1.24 — Agnes AI-এর key/error handling ঠিক হয়েছে, FLM Free ব্যর্থ হলে OmniRoute-এ স্বয়ংক্রিয় keyless failover হবে; আর generic error বা blank reply নয়। Reload করুন।",
+  "date": "2026-11-30",
+  "released": "30 Nov 2026",
+  "note": "Stable release v1.1.25 — Laya local decision engine যোগ হয়েছে (keyless, on-device)। Reload করুন।",
   "notes": [
-    "🐛 Agnes direct provider-এ key ছাড়া Send করলে এখন key ফিল্ডে focus যাবে এবং দুটো পথ দেখানো হবে — default keyless **FLM Free → Auto** (কোনো key লাগে না, gateway নিজেই free Agnes model রাউট করতে পারে) অথবা direct Agnes key সেভ। কোনো ব্যর্থ রিকোয়েস্ট বা খালি উত্তর হবে না।",
-    "🔑 Key ফিল্ডে paste করা key Send চাপলেই অটো-সেভ হবে; পুরোনো বা ভুল key সহজেই বদলানো যাবে।",
-    "💬 ভুল/মেয়াদোত্তীর্ণ key (HTTP 401/403), bad request (400), rate limit, server error আর empty reply — প্রতিটির জন্য নির্দিষ্ট বাংলা ব্যাখ্যা ও পরের ধাপ দেখানো হবে।",
-    "🫧 Streaming আর non-streaming দুটোতেই খালি উত্তর ধরা পড়বে — আর blank assistant bubble দেখা যাবে না। Gateway `stream: true` উপেক্ষা করে JSON দিলেও উত্তর ঠিকভাবে দেখাবে।",
-    "🔁 FLM Free network/429/5xx/empty error দিলে একই অনুরোধ স্বয়ংক্রিয়ভাবে OmniRoute Free (`auto`) দিয়ে retry হবে — provider বদলাতে হবে না; আংশিক পুরোনো লেখা মুছে ছোট নোটিশ দেখানো হবে।",
-    "🛡️ যে provider `stream_options` নেয় না, তার ক্ষেত্রে HTTP 400/422 এ একবার field ছাড়া retry হবে। Agnes-এর ফ্রি ট্রায়াল মডেলগুলো 524K context সহ free হিসেবেই দেখাবে।",
-    "🛠️ Service worker cache: tanzir-ai-v28 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
+    "🧠 Laya Decision Engine — নতুন optional 29তম provider; কোনো API key ছাড়াই আপনার মেশিনে typed decision দেয় (কাজের ধরন, generation লাগবে কি, injection risk)।",
+    "⚙️ ব্যবহারের জন্য laya/README.md-এ দেখানো steps অনুসরণ করে laya/laya_service.py চালান, তারপর Provider list থেকে \"Laya Decision (local)\" বেছে নিন।",
+    "🛡️ Confidence নয়, Laya-র ক্যালিব্রেটেড route দিয়ে সিদ্ধান্ত — ambiguous বা সন্দেহজনক input review/generational fallback-এ যাবে।",
+    "🛠️ Service worker cache: tanzir-ai-v29 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
   ]
 }

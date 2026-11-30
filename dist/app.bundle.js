@@ -2,9 +2,9 @@
   'use strict';
 
   /* Tanzir AI — multi-provider chat (Puter + OpenAI-compatible + Anthropic) */
-  const APP_VERSION = "1.1.24";
+  const APP_VERSION = "1.1.25";
   const APP_CHANNEL = "Stable";
-  const APP_RELEASE_DATE = "19 Nov 2026";
+  const APP_RELEASE_DATE = "30 Nov 2026";
   const STORAGE_PREFIX = "tanzirai:";
   const SETTINGS_KEY = STORAGE_PREFIX + "settings";
   const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -98,6 +98,13 @@
       endpoint:"http://localhost:1234/v1/chat/completions",
       hint:"Run LM Studio local server",
       models:[]},
+    laya: { id:"laya", label:"Laya Decision (local)", type:"openai", needsKey:false, auth:"none",
+      endpoint:"http://127.0.0.1:8765/v1/chat/completions",
+      // This local service returns one JSON document even when asked to stream.
+      supportsStreamOptions:false,
+      hint:"Optional local decision engine (github.com/NandhaKishorM/laya). Run laya/laya_service.py first — keyless, on-device, no external API call.",
+      supportsImages:false,
+      models:[{id:"laya-router",label:"Laya Router (typed decisions)",ctx:73728,vision:false}]},
     cerebras: { id:"cerebras", label:"Cerebras (FREE)", type:"openai", needsKey:true, auth:"bearer",
       endpoint:"https://api.cerebras.ai/v1/chat/completions",
       hint:"cerebras.ai → API keys (1M tokens/day free)",

@@ -4,7 +4,25 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.24 — 19 Nov 2026 (current stable)
+## v1.1.25 — 30 Nov 2026 (current stable)
+
+- 🧠 **Laya Decision Engine added (29th provider)** — optional, keyless,
+  on-device typed decisions from
+  [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya). It classifies
+  `task` (greeting / coding / wash recipe / costing / HR law / memory / general),
+  estimates `needs_generation` and `injection` risk, and returns `route`,
+  `abstain`, `unbound` and a conformal prediction set. It suggests the next
+  local engine or gateway instead of writing the answer itself.
+- ⚙️ **Local OpenAI-compatible service** — `laya/laya_service.py` runs only on
+  `127.0.0.1:8765`, warms the model at startup and exposes
+  `/v1/chat/completions`, `/v1/models` and `/health`. No API key, no analytics;
+  setup in `laya/README.md`.
+- 🛡️ **Gate on `route`, not a raw confidence number** — ambiguous or suspected
+  injection inputs are sent to review/generative fallback; confident decisions
+  go straight to the matching local engine.
+- 🛠️ Service worker cache: `tanzir-ai-v29`.
+
+## v1.1.24 — 19 Nov 2026
 
 - 🐛 **“Agnes not working” fixed** — the standalone Agnes entry is optional;
   the default **FLM Free → Auto** path needs no key and can already reach free
