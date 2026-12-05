@@ -1,5 +1,5 @@
 /* Tanzir AI — multi-provider chat (Puter + OpenAI-compatible + Anthropic) */
-const APP_VERSION = "1.1.26";
+const APP_VERSION = "1.1.27";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "05 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";

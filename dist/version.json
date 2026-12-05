@@ -1,16 +1,13 @@
 {
-  "version": "1.1.26",
+  "version": "1.1.27",
   "channel": "Stable",
   "date": "2026-12-05",
   "released": "05 Dec 2026",
-  "note": "Stable release v1.1.26 — Offline AI: মডেল একবার ডাউনলোড করে ইন্টারনেট ছাড়াই চ্যাট করুন (on-device, WebGPU)। SubQ (Savant) provider-ও যোগ হয়েছে। Reload করুন।",
+  "note": "Stable release v1.1.27 — Android অ্যাপ (APK) যোগ হয়েছে: মোবাইলে ইনস্টল করে Offline AI মডেল ডাউনলোড করে ইন্টারনেট ছাড়াই চ্যাট করুন। Reload করুন।",
   "notes": [
-    "📴 Offline AI (on-device) — ছোট open model আপনার ব্রাউজারেই চলে, কোনো API key বা সার্ভার লাগে না।",
-    "📦 WebLLM runtime এখন অ্যাপের সাথেই আসে (CDN নয়) — মডেল ডাউনলোডের পর অ্যাপ আবার খুললেও কোনো ইন্টারনেট লাগবে না।",
-    "📥 Settings → Offline AI models: progress, storage usage, re-download ও delete; ব্রাউজারকে মডেল স্থায়ীভাবে রাখতে অনুরোধ করা হয়।",
-    "📱 মোবাইলে Chrome → Add to Home screen দিয়ে ইনস্টল করুন। WebGPU দরকার (Android Chrome 121+ / desktop Chrome-Edge)।",
-    "⏹️ মডেল লোড হওয়ার সময়ও Stop সাথে সাথে কাজ করে; ছোট মডেল যেন অনন্ত লুপ না করে তাই 512-token default cap।",
-    "🧭 SubQ (Savant) provider — api.subq.ai, 4M context (API key লাগবে)।",
-    "🛠️ Service worker cache: tanzir-ai-v30 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
+    "📱 Android app (APK) — Capacitor দিয়ে একই অ্যাপ এখন স্বাভাবিক মোবাইল অ্যাপের মতো ইনস্টল হয়।",
+    "📴 Offline AI model hub APK-তেও আছে: একবার মডেল ডাউনলোড করুন, তারপর ইন্টারনেট ছাড়াই চ্যাট করুন।",
+    "🏗️ বিল্ড: npm run mobile:sync তারপর android/gradlew assembleDebug; বিস্তারিত docs/MOBILE.md-এ। GitHub Actions থেকেও APK বানানো যায়।",
+    "🛠️ Service worker cache: tanzir-ai-v31 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
   ]
 }

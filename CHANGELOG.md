@@ -4,7 +4,19 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.26 — 05 Dec 2026 (current stable)
+## v1.1.27 — 05 Dec 2026 (current stable)
+
+- 📱 **Android app (APK)** — the same app is now packaged with **Capacitor**
+  (`android/`), so it installs like a normal mobile app instead of living in a
+  browser tab. Includes the offline model hub: download a model once, then chat
+  with no internet.
+- 🏗️ **One-command mobile build** — `npm run mobile:sync` then
+  `android/gradlew assembleDebug`; full steps in `docs/MOBILE.md`. A GitHub
+  Actions workflow (`.github/workflows/android.yml`) also builds the APK and
+  uploads it as an artifact without any local Android setup.
+- 🛠️ Service worker cache: `tanzir-ai-v31`.
+
+## v1.1.26 — 05 Dec 2026
 
 - 📴 **Offline AI (on-device) — new provider** — small open models run
   fully in your browser with **WebLLM + WebGPU**. Download a model once from

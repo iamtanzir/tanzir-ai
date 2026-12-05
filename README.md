@@ -7,7 +7,7 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.26-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Version](https://img.shields.io/badge/version-1.1.27-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-05_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.26` |
+| **Current stable version** | `1.1.27` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v30` |
+| **Service worker cache** | `tanzir-ai-v31` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -298,6 +298,14 @@ The experimental `/proxy-api` is **disabled by default**; enable with
 - Version is also declared in `manifest.json` (`version` / `version_name`) so an installed Android PWA shows the correct version in **App info** after its next update check.
 - Mobile: 16px inputs (no iOS zoom), safe-area padding, touch-friendly controls, responsive sidebar drawer.
 
+### Android app (APK)
+
+The same app is packaged as a native Android app with **Capacitor** (`android/`).
+Build it with `npm run build`, `npx cap sync android`, then
+`.\gradlew.bat assembleDebug` inside `android/` (JDK 17 + Android SDK required).
+Full steps: [docs/MOBILE.md](docs/MOBILE.md). The APK includes the offline model
+hub, so after one model download it works with no internet.
+
 ---
 
 ## 🔐 Security & Privacy
@@ -370,7 +378,16 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.26 — current stable · 05 Dec 2026</b></summary>
+<summary><b>v1.1.27 — current stable · 05 Dec 2026</b></summary>
+
+- 📱 **Android app (APK)** — packaged with Capacitor (`android/`); installs like a normal mobile app and includes the offline model hub.
+- 🏗️ **Mobile build** — `npm run mobile:sync` + Gradle, or the GitHub Actions APK workflow; see `docs/MOBILE.md`.
+- 🛠️ Service worker cache bumped to **tanzir-ai-v31**.
+
+</details>
+
+<details>
+<summary><b>v1.1.26 — 05 Dec 2026</b></summary>
 
 - 📴 **Offline AI (on-device)** — new provider: download a small open model once in Settings → Offline AI models, then chat with no internet, no key and no server (WebLLM + WebGPU; Android Chrome 121+ / desktop Chrome-Edge).
 - 📦 **Truly offline runtime** — the WebLLM runtime is now served from this app itself (`dist/webllm.js`) instead of a CDN, so reopening the app after the model download needs zero network.

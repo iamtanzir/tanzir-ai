@@ -1,6 +1,6 @@
 {
   "name": "mr-robot-by-tanzir",
-  "version": "1.1.26",
+  "version": "1.1.27",
   "description": "Mr.Robot by Tanzir — multi-provider AI chat app with a free no-key default",
   "main": "server.js",
   "engines": {
@@ -14,7 +14,8 @@
     "update:models": "node scripts/update-free-models.js",
     "bump": "node scripts/bump-version.js",
     "bundle": "rollup -c && node server.js",
-    "optimize": "rollup -c"
+    "optimize": "rollup -c",
+    "mobile:sync": "npm run build && cap sync android"
   },
   "keywords": [
     "ai",
@@ -26,6 +27,7 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@rollup/plugin-commonjs": "^29.0.3",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "rollup": "^2.80.0",
@@ -33,6 +35,8 @@
     "rollup-plugin-terser": "^7.0.2"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
     "@libsql/client": "^0.18.0",
     "@mlc-ai/web-llm": "^0.2.89"
   }
