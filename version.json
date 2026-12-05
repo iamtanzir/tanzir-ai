@@ -1,13 +1,13 @@
 {
-  "version": "1.1.27",
+  "version": "1.1.28",
   "channel": "Stable",
   "date": "2026-12-05",
   "released": "05 Dec 2026",
-  "note": "Stable release v1.1.27 — Android অ্যাপ (APK) যোগ হয়েছে: মোবাইলে ইনস্টল করে Offline AI মডেল ডাউনলোড করে ইন্টারনেট ছাড়াই চ্যাট করুন। Reload করুন।",
+  "note": "Stable release v1.1.28 — অ্যাপের আসল লোগো এখন APK icon, splash আর সাইডবারে দেখা যাবে। Reload করুন।",
   "notes": [
-    "📱 Android app (APK) — Capacitor দিয়ে একই অ্যাপ এখন স্বাভাবিক মোবাইল অ্যাপের মতো ইনস্টল হয়।",
-    "📴 Offline AI model hub APK-তেও আছে: একবার মডেল ডাউনলোড করুন, তারপর ইন্টারনেট ছাড়াই চ্যাট করুন।",
-    "🏗️ বিল্ড: npm run mobile:sync তারপর android/gradlew assembleDebug; বিস্তারিত docs/MOBILE.md-এ। GitHub Actions থেকেও APK বানানো যায়।",
-    "🛠️ Service worker cache: tanzir-ai-v31 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
+    "🎨 Android launcher icon, round icon, adaptive foreground ও splash screen এখন অ্যাপের নিজের লোগো থেকে তৈরি — Capacitor-এর ডিফল্ট আইকন আর নেই।",
+    "🧩 সাইডবারের brand mark-ও একই লোগো দেখায়, তাই ইনস্টল করা অ্যাপ আর ওয়েব অ্যাপ একই রকম দেখায়।",
+    "🤖 APK-এর version এখন ওয়েব অ্যাপের সাথে মিলে (1.1.28, versionCode 28)।",
+    "🛠️ Service worker cache: tanzir-ai-v32 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
   ]
 }

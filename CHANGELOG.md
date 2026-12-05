@@ -4,7 +4,18 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.27 — 05 Dec 2026 (current stable)
+## v1.1.28 — 05 Dec 2026 (current stable)
+
+- 🎨 **Real app icon everywhere** — the Android launcher icon, round icon,
+  adaptive foreground and splash screens are generated from the app's own
+  logo (`icon-512.png`) instead of the Capacitor defaults.
+- 🧩 **In-app brand mark matches the icon** — the sidebar logo now shows the
+  same artwork, so the installed app and the web app look identical.
+- 🤖 **APK versioning** — the Android build now carries the same version as the
+  web app (`versionCode 28`, `versionName 1.1.28`).
+- 🛠️ Service worker cache: `tanzir-ai-v32`.
+
+## v1.1.27 — 05 Dec 2026
 
 - 📱 **Android app (APK)** — the same app is now packaged with **Capacitor**
   (`android/`), so it installs like a normal mobile app instead of living in a

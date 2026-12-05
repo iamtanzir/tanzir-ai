@@ -7,7 +7,7 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.27-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Version](https://img.shields.io/badge/version-1.1.28-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-05_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.27` |
+| **Current stable version** | `1.1.28` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v31` |
+| **Service worker cache** | `tanzir-ai-v32` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -378,7 +378,16 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.27 — current stable · 05 Dec 2026</b></summary>
+<summary><b>v1.1.28 — current stable · 05 Dec 2026</b></summary>
+
+- 🎨 **Real app icon** — Android launcher/round/adaptive icons and splash screens are generated from the app logo, and the sidebar brand mark uses the same artwork.
+- 🤖 **APK versioning** matches the web app (`1.1.28`).
+- 🛠️ Service worker cache bumped to **tanzir-ai-v32**.
+
+</details>
+
+<details>
+<summary><b>v1.1.27 — 05 Dec 2026</b></summary>
 
 - 📱 **Android app (APK)** — packaged with Capacitor (`android/`); installs like a normal mobile app and includes the offline model hub.
 - 🏗️ **Mobile build** — `npm run mobile:sync` + Gradle, or the GitHub Actions APK workflow; see `docs/MOBILE.md`.
