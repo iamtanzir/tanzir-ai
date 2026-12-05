@@ -4,7 +4,31 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.25 — 30 Nov 2026 (current stable)
+## v1.1.26 — 05 Dec 2026 (current stable)
+
+- 📴 **Offline AI (on-device) — new provider** — small open models run
+  fully in your browser with **WebLLM + WebGPU**. Download a model once from
+  **Settings → Offline AI models**, and after that chat works with **no
+  internet, no API key and no server**. Model files stay in this device's
+  browser cache; nothing is uploaded.
+- 📦 **True offline runtime** — the WebLLM runtime ships with the app
+  (`dist/webllm.js`) instead of a CDN, so reopening the app after the model
+  download needs no network at all.
+- 📥 **Model hub in Settings** — real model list with RAM estimates, download
+  progress, re-download and delete, plus storage usage. The browser is asked to
+  keep model files permanently instead of evicting them.
+- 📱 **Mobile-first offline** — install the PWA (Add to Home screen) and it works
+  like an app. Needs WebGPU: Chrome/Edge on Android 121+, or desktop
+  Chrome/Edge. A clear message is shown on devices without WebGPU.
+- ⏹️ **Stop is immediate** even while a model is still loading, and offline
+  replies are capped at 512 tokens by default so tiny models cannot loop.
+- 🧭 **SubQ (Savant) provider** — `api.subq.ai` with a 4M-token context for
+  long-document work (API key required).
+- 🛡️ CSP updated for on-device model downloads (`huggingface.co`, `*.hf.co`),
+  blob workers and SubQ; the service worker never caches the big model files.
+- 🛠️ Service worker cache: `tanzir-ai-v30`.
+
+## v1.1.25 — 30 Nov 2026
 
 - 🧠 **Laya Decision Engine added (29th provider)** — optional, keyless,
   on-device typed decisions from

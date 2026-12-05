@@ -1,6 +1,6 @@
-const APP_VERSION = "1.1.25";
-const CACHE = "tanzir-ai-v29";
-const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./app.bundle.js?v=" + APP_VERSION, "./manifest.json", "./models-free.json", "./icon-192.png", "./icon-512.png", "./version.json"];
+const APP_VERSION = "1.1.26";
+const CACHE = "tanzir-ai-v30";
+const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./app.bundle.js?v=" + APP_VERSION, "./webllm.js", "./manifest.json", "./models-free.json", "./icon-192.png", "./icon-512.png", "./version.json"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));

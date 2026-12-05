@@ -1,13 +1,16 @@
 {
-  "version": "1.1.25",
+  "version": "1.1.26",
   "channel": "Stable",
-  "date": "2026-11-30",
-  "released": "30 Nov 2026",
-  "note": "Stable release v1.1.25 — Laya local decision engine যোগ হয়েছে (keyless, on-device)। Reload করুন।",
+  "date": "2026-12-05",
+  "released": "05 Dec 2026",
+  "note": "Stable release v1.1.26 — Offline AI: মডেল একবার ডাউনলোড করে ইন্টারনেট ছাড়াই চ্যাট করুন (on-device, WebGPU)। SubQ (Savant) provider-ও যোগ হয়েছে। Reload করুন।",
   "notes": [
-    "🧠 Laya Decision Engine — নতুন optional 29তম provider; কোনো API key ছাড়াই আপনার মেশিনে typed decision দেয় (কাজের ধরন, generation লাগবে কি, injection risk)।",
-    "⚙️ ব্যবহারের জন্য laya/README.md-এ দেখানো steps অনুসরণ করে laya/laya_service.py চালান, তারপর Provider list থেকে \"Laya Decision (local)\" বেছে নিন।",
-    "🛡️ Confidence নয়, Laya-র ক্যালিব্রেটেড route দিয়ে সিদ্ধান্ত — ambiguous বা সন্দেহজনক input review/generational fallback-এ যাবে।",
-    "🛠️ Service worker cache: tanzir-ai-v29 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
+    "📴 Offline AI (on-device) — ছোট open model আপনার ব্রাউজারেই চলে, কোনো API key বা সার্ভার লাগে না।",
+    "📦 WebLLM runtime এখন অ্যাপের সাথেই আসে (CDN নয়) — মডেল ডাউনলোডের পর অ্যাপ আবার খুললেও কোনো ইন্টারনেট লাগবে না।",
+    "📥 Settings → Offline AI models: progress, storage usage, re-download ও delete; ব্রাউজারকে মডেল স্থায়ীভাবে রাখতে অনুরোধ করা হয়।",
+    "📱 মোবাইলে Chrome → Add to Home screen দিয়ে ইনস্টল করুন। WebGPU দরকার (Android Chrome 121+ / desktop Chrome-Edge)।",
+    "⏹️ মডেল লোড হওয়ার সময়ও Stop সাথে সাথে কাজ করে; ছোট মডেল যেন অনন্ত লুপ না করে তাই 512-token default cap।",
+    "🧭 SubQ (Savant) provider — api.subq.ai, 4M context (API key লাগবে)।",
+    "🛠️ Service worker cache: tanzir-ai-v30 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
   ]
 }

@@ -1,7 +1,7 @@
 /* Tanzir AI — multi-provider chat (Puter + OpenAI-compatible + Anthropic) */
-const APP_VERSION = "1.1.25";
+const APP_VERSION = "1.1.26";
 const APP_CHANNEL = "Stable";
-const APP_RELEASE_DATE = "30 Nov 2026";
+const APP_RELEASE_DATE = "05 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
 const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -102,6 +102,17 @@ const BUILTIN_PROVIDERS = {
     hint:"Optional local decision engine (github.com/NandhaKishorM/laya). Run laya/laya_service.py first — keyless, on-device, no external API call.",
     supportsImages:false,
     models:[{id:"laya-router",label:"Laya Router (typed decisions)",ctx:73728,vision:false}]},
+  subq: { id:"subq", label:"SubQ (Savant)", type:"openai", needsKey:true, auth:"bearer",
+    endpoint:"https://api.subq.ai/v1/chat/completions",
+    hint:"subq.ai → API key. Savant is built for very long context (4M tokens).",
+    models:[{id:"subq-savant-1.4",label:"SubQ Savant 1.4 (4M context)",vision:false,ctx:4000000}]},
+  // Fully on-device chat: weights are downloaded once (Settings → Offline AI
+  // models) and cached by the browser, then the model runs locally with
+  // WebGPU. No key, no server, no network after the download.
+  offline: { id:"offline", label:"Offline AI (on-device)", type:"offline", needsKey:false, auth:"none",
+    hint:"Settings → Offline AI models থেকে একবার মডেল ডাউনলোড করুন, তারপর ইন্টারনেট ছাড়াই চ্যাট করুন। সব কিছু আপনার ডিভাইসেই থাকে।",
+    supportsImages:false,
+    models:[]},
   cerebras: { id:"cerebras", label:"Cerebras (FREE)", type:"openai", needsKey:true, auth:"bearer",
     endpoint:"https://api.cerebras.ai/v1/chat/completions",
     hint:"cerebras.ai → API keys (1M tokens/day free)",
@@ -154,6 +165,8 @@ try { CUSTOM_PROVIDERS = JSON.parse(localStorage.getItem(CUSTOM_PROVIDERS_KEY) |
 
 function allProviders() {
   const map = { ...BUILTIN_PROVIDERS };
+  // The offline provider only lists models actually downloaded on this device.
+  map.offline = { ...map.offline, models: offlineModelList() };
   CUSTOM_PROVIDERS.forEach((cp) => { map[cp.id] = cp; });
   return map;
 }
@@ -666,9 +679,11 @@ function populateModels() {
     const opt = document.createElement("option");
     opt.value = ""; opt.disabled = true; opt.selected = true;
     const p = allProviders()[state.provider];
-    opt.textContent = liveSyncSupported(p)
-      ? (getApiKey(state.provider) ? "মডেল লোড হচ্ছে…" : "Settings-এ API key সেভ করুন (লাইভ মডেল লোড হবে)")
-      : "কোনো মডেল নেই";
+    opt.textContent = state.provider === "offline"
+      ? "Settings → Offline AI models থেকে মডেল ডাউনলোড করুন"
+      : liveSyncSupported(p)
+        ? (getApiKey(state.provider) ? "মডেল লোড হচ্ছে…" : "Settings-এ API key সেভ করুন (লাইভ মডেল লোড হবে)")
+        : "কোনো মডেল নেই";
     modelSelect.appendChild(opt);
     if (paidSelect) paidSelect.innerHTML = "";
     if (paidBox) paidBox.style.display = "none";
@@ -1775,6 +1790,273 @@ async function anthropicChat(provider, apiMessages, opts, onChunk) {
   }
 }
 
+// ---------- Offline AI (on-device, WebLLM) ----------
+// Small open models run fully on the device with WebGPU. Weights are
+// downloaded once and kept in the browser's Cache Storage by WebLLM, so later
+// chats need no network. No API key, no server, no analytics.
+const OFFLINE_MODELS_KEY = STORAGE_PREFIX + "offlineModels";
+let OFFLINE_MODELS = {};
+try { OFFLINE_MODELS = JSON.parse(localStorage.getItem(OFFLINE_MODELS_KEY) || "{}") || {}; } catch (e) { OFFLINE_MODELS = {}; }
+let _webllm = null;
+let _offlineEngine = null;
+let _offlineEngineId = "";
+// The runtime is a separate local ES module (dist/webllm.js), resolved next to
+// the app bundle so both root and dist deployments work. Never a CDN: after the
+// model is downloaded the whole feature must work with no internet.
+function offlineWebllmUrl() {
+  const scripts = [...document.querySelectorAll("script[src]")];
+  const app = scripts.find((s) => /app\.bundle\.js/.test(s.src));
+  if (app) return new URL("webllm.js", app.src).href;
+  return "./dist/webllm.js";
+}
+
+function offlineModelList() {
+  return Object.keys(OFFLINE_MODELS).map((id) => ({
+    id,
+    label: (OFFLINE_MODELS[id] && OFFLINE_MODELS[id].label) || id,
+    ctx: (OFFLINE_MODELS[id] && OFFLINE_MODELS[id].ctx) || 4096,
+    vision: false,
+    free: true,
+  }));
+}
+function saveOfflineModels() {
+  try { localStorage.setItem(OFFLINE_MODELS_KEY, JSON.stringify(OFFLINE_MODELS)); } catch (e) {}
+}
+async function loadWebLLM() {
+  if (_webllm) return _webllm;
+  _webllm = await import(offlineWebllmUrl());
+  return _webllm;
+}
+function offlineShortLabel(id) {
+  return String(id).replace(/-MLC$/, "");
+}
+async function ensureOfflineEngine(modelId, onProgress) {
+  if (_offlineEngine && _offlineEngineId === modelId) return _offlineEngine;
+  const webllm = await loadWebLLM();
+  if (!navigator.gpu) {
+    const err = new Error("এই ব্রাউজারে WebGPU নেই। Chrome/Edge (Android 121+) বা ডেস্কটপ Chrome ব্যবহার করুন।");
+    err.code = "WEBGPU_MISSING";
+    throw err;
+  }
+  if (_offlineEngine && typeof _offlineEngine.unload === "function") {
+    try { await _offlineEngine.unload(); } catch (e) {}
+  }
+  _offlineEngine = await webllm.CreateMLCEngine(modelId, {
+    initProgressCallback: (r) => { if (onProgress) onProgress(r || {}); },
+  });
+  _offlineEngineId = modelId;
+  return _offlineEngine;
+}
+async function offlineChat(apiMessages, opts, onChunk) {
+  const modelId = opts.model;
+  if (!modelId) {
+    const err = new Error("Offline AI মডেল ডাউনলোড করা নেই। Settings → Offline AI models থেকে একটি মডেল ডাউনলোড করুন।");
+    err.code = "OFFLINE_MODEL_MISSING";
+    throw err;
+  }
+  const signal = opts.signal;
+  if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+  let interrupted = false;
+  // Resolves (never rejects) so it is safe to race even if no race is pending.
+  const abortPromise = new Promise((resolve) => {
+    if (!signal) return;
+    signal.addEventListener("abort", () => { interrupted = true; resolve({ aborted: true }); }, { once: true });
+  });
+  // Loading the model can take a while; Stop must free the UI immediately even
+  // though the browser keeps preparing the engine in the background.
+  const engineResult = await Promise.race([
+    ensureOfflineEngine(modelId, (r) => {
+      if (typeof r.progress === "number") setOfflineProgress(r.progress, r.text || "মডেল লোড হচ্ছে…");
+    }),
+    abortPromise,
+  ]);
+  if (engineResult && engineResult.aborted) throw new DOMException("Aborted", "AbortError");
+  const engine = engineResult;
+  const messages = apiMessages.map((m) => ({
+    role: m.role,
+    content: typeof m.content === "string" ? m.content : openAIContentText(m.content),
+  }));
+  if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+  const onAbort = () => {
+    interrupted = true;
+    try { engine.interruptGenerate(); } catch (e) {}
+  };
+  if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  const providerRef = { id: "offline", label: "Offline AI" };
+  try {
+    const stream = !!opts.stream;
+    // A tiny model can loop forever without a cap; keep a sane default.
+    const maxOut = opts.max_tokens > 0 ? opts.max_tokens : 512;
+    const completion = await engine.chat.completions.create({
+      messages,
+      stream,
+      temperature: typeof opts.temperature === "number" ? opts.temperature : 0.7,
+      max_tokens: maxOut,
+    });
+    if (!stream) {
+      const text = (completion.choices && completion.choices[0] && completion.choices[0].message && completion.choices[0].message.content) || "";
+      if (!text.trim()) throw providerEmptyResponseError(providerRef, "no content", 0);
+      if (onChunk) onChunk(text);
+      return text;
+    }
+    let acc = "";
+    // Race each chunk against the abort signal: a stalled generation must not
+    // keep the UI stuck in "GENERATING".
+    const iterator = completion[Symbol.asyncIterator]();
+    while (true) {
+      const step = await Promise.race([iterator.next(), abortPromise]);
+      if (step && step.aborted) throw new DOMException("Aborted", "AbortError");
+      if (step.done) break;
+      const chunk = step.value;
+      const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta
+        ? chunk.choices[0].delta.content : "";
+      if (delta) { acc += delta; if (onChunk) onChunk(delta); }
+      if (interrupted) throw new DOMException("Aborted", "AbortError");
+    }
+    if (!acc.trim()) throw providerEmptyResponseError(providerRef, "empty stream", 0);
+    return acc;
+  } finally {
+    if (signal) signal.removeEventListener("abort", onAbort);
+    if (interrupted) { try { engine.interruptGenerate(); } catch (e) {} }
+  }
+}
+function setOfflineProgress(ratio, text) {
+  const fill = $("#offlineProgressFill");
+  const label = $("#offlineProgressText");
+  const pct = Math.max(0, Math.min(1, Number(ratio) || 0));
+  if (fill) fill.style.width = Math.round(pct * 100) + "%";
+  if (label) label.textContent = text || "";
+}
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  const units = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : String(Math.round(n))) + " " + units[i];
+}
+async function refreshOfflineStorageInfo() {
+  const el = $("#offlineStorageInfo");
+  if (!el) return;
+  if (!navigator.storage || !navigator.storage.estimate) { el.textContent = ""; return; }
+  try {
+    const est = await navigator.storage.estimate();
+    const used = est.usage || 0;
+    const quota = est.quota || 0;
+    const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    el.textContent = "ডিভাইসে সংরক্ষিত: " + fmtBytes(used) + (quota ? " / " + fmtBytes(quota) : "") + (persisted ? " · ✓ স্থায়ী রাখা হয়েছে" : "");
+  } catch (e) {}
+}
+let _offlineHubBusy = false;
+let _offlineHubList = [];
+let _offlineHubRendered = false;
+function maybeRenderOfflineHub() {
+  if (!_offlineHubRendered) renderOfflineHub();
+}
+async function renderOfflineHub() {
+  const box = $("#offlineHubList");
+  if (!box) return;
+  refreshOfflineStorageInfo();
+  box.innerHTML = '<div class="muted">মডেল তালিকা লোড হচ্ছে…</div>';
+  let webllm;
+  try {
+    webllm = await loadWebLLM();
+  } catch (e) {
+    box.innerHTML = '<div class="muted">মডেল তালিকা লোড করা যায়নি — ইন্টারনেট সংযোগ আছে কিনা দেখুন।</div>';
+    return;
+  }
+  const all = (webllm.prebuiltAppConfig && webllm.prebuiltAppConfig.model_list) || [];
+  _offlineHubList = all
+    .filter((m) => m.model_id && !/embed/i.test(m.model_id))
+    .sort((a, b) => (a.vram_required_MB || 0) - (b.vram_required_MB || 0));
+  // Small phones: show what fits comfortably, keep everything else behind a toggle.
+  const showAll = !!($("#offlineHubShowAll") && $("#offlineHubShowAll").checked);
+  const visible = _offlineHubList.filter((m) => showAll || (m.vram_required_MB || 0) <= 4096).slice(0, showAll ? 30 : 12);
+  box.innerHTML = "";
+  visible.forEach((m) => {
+    const id = m.model_id;
+    const downloaded = !!OFFLINE_MODELS[id];
+    const row = document.createElement("div");
+    row.className = "conn-row" + (downloaded ? " current" : "");
+    const ram = Math.round(m.vram_required_MB || 0);
+    row.innerHTML =
+      '<div class="conn-top"><span class="conn-dot ' + (downloaded ? "ok" : "off") + '"></span>' +
+      '<span class="conn-name">' + escapeHtml(offlineShortLabel(id)) + '</span>' +
+      '<span class="conn-state ' + (downloaded ? "ok" : "off") + '">' + (downloaded ? "● Downloaded" : "● Not downloaded") + '</span>' +
+      '<span class="conn-chip">RAM ≈ ' + fmtNum(ram) + ' MB</span></div>' +
+      '<div class="conn-controls"><button class="secondary-btn small" data-offline-download="' + escapeHtml(id) + '">' +
+      (downloaded ? "Re-download" : "Download") + '</button>' +
+      (downloaded ? '<button class="secondary-btn small conn-remove" data-offline-delete="' + escapeHtml(id) + '">Delete</button>' : "") +
+      '</div>';
+    box.appendChild(row);
+  });
+  if (!visible.length) box.innerHTML = '<div class="muted">কোনো মডেল পাওয়া যায়নি।</div>';
+  _offlineHubRendered = true;
+  box.querySelectorAll("[data-offline-download]").forEach((btn) => {
+    btn.addEventListener("click", () => downloadOfflineModel(btn.dataset.offlineDownload));
+  });
+  box.querySelectorAll("[data-offline-delete]").forEach((btn) => {
+    btn.addEventListener("click", () => deleteOfflineModel(btn.dataset.offlineDelete));
+  });
+}
+async function downloadOfflineModel(modelId) {
+  if (_offlineHubBusy) return;
+  if (!navigator.gpu) {
+    alert("এই ব্রাউজারে WebGPU নেই।\n\nChrome/Edge (Android 121+) বা ডেস্কটপ Chrome ব্যবহার করুন। মডেল শুধু WebGPU-সাপোর্টেড ডিভাইসে চলে।");
+    return;
+  }
+  const meta = _offlineHubList.find((m) => m.model_id === modelId);
+  _offlineHubBusy = true;
+  // Ask the browser to keep the model permanently instead of evicting it when
+  // storage gets tight. The request can be silently denied, so nothing depends
+  // on it succeeding.
+  if (navigator.storage && navigator.storage.persist) {
+    try { await navigator.storage.persist(); } catch (e) {}
+  }
+  setOfflineProgress(0, "মডেল ডাউনলোড হচ্ছে… প্রথমবার কয়েকশো MB হতে পারে, Wi-Fi ব্যবহার করুন।");
+  try {
+    await ensureOfflineEngine(modelId, (r) => {
+      setOfflineProgress(r.progress || 0, r.text || "ডাউনলোড হচ্ছে…");
+    });
+    OFFLINE_MODELS[modelId] = {
+      label: offlineShortLabel(modelId),
+      ctx: 4096,
+      vramMB: (meta && Math.round(meta.vram_required_MB || 0)) || 0,
+      downloadedAt: Date.now(),
+    };
+    saveOfflineModels();
+    populateProviders();
+    populateModels();
+    setOfflineProgress(1, "✓ ডাউনলোড সম্পন্ন — এখন Provider list থেকে \"Offline AI (on-device)\" বেছে নিন।");
+  } catch (e) {
+    setOfflineProgress(0, "ডাউনলোড ব্যর্থ: " + ((e && e.message) || e));
+  } finally {
+    _offlineHubBusy = false;
+    refreshOfflineStorageInfo();
+    renderOfflineHub();
+  }
+}
+async function deleteOfflineModel(modelId) {
+  if (!confirm("এই মডেলটি ডিভাইস থেকে মুছে ফেলবেন? আবার ডাউনলোড না করা পর্যন্ত offline চ্যাট কাজ করবে না।")) return;
+  try {
+    if (_offlineEngineId === modelId) {
+      if (_offlineEngine && typeof _offlineEngine.unload === "function") { try { await _offlineEngine.unload(); } catch (e) {} }
+      _offlineEngine = null;
+      _offlineEngineId = "";
+    }
+    const webllm = await loadWebLLM();
+    if (webllm.deleteModelAllInfoInCache) await webllm.deleteModelAllInfoInCache(modelId);
+    delete OFFLINE_MODELS[modelId];
+    saveOfflineModels();
+    populateProviders();
+    populateModels();
+    setOfflineProgress(0, "✓ মডেল মুছে ফেলা হয়েছে।");
+  } catch (e) {
+    setOfflineProgress(0, "মুছে ফেলা যায়নি: " + ((e && e.message) || e));
+  }
+  refreshOfflineStorageInfo();
+  renderOfflineHub();
+}
+
 // ---------- Sending ----------
 // A missing key must never reach the network: point the user at the key field,
 // explain the exact next step, and keep the failed attempt out of history.
@@ -1830,6 +2112,10 @@ async function sendMessage() {
       alert(providerKeyMissingText(provider));
       return;
     }
+  }
+  if (provider && provider.type === "offline" && !state.model) {
+    alert("Offline AI মডেল ডাউনলোড করা নেই।\n\nSettings → Offline AI models থেকে একটি মডেল ডাউনলোড করুন (একবারই) — তারপর ইন্টারনেট ছাড়াই চ্যাট চলবে।");
+    return;
   }
   if (!currentModel()) {
     if (liveSyncSupported(provider)) {
@@ -1957,6 +2243,10 @@ async function sendMessage() {
         accumulated = typeof msg.content === "string" ? msg.content : (Array.isArray(msg.content) ? msg.content.map((c) => c.text || "").join("") : String(msg));
         contentDiv.innerHTML = renderMarkdown(accumulated);
       }
+    } else if (provider.type === "offline") {
+      if (state.settings.streaming) await offlineChat(apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
+      else accumulated = await offlineChat(apiMessages, { ...opts, stream: false }, null);
+      if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
     } else if (provider.type === "anthropic") {
       if (state.settings.streaming) await anthropicChat(provider, apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
       else accumulated = await anthropicChat(provider, apiMessages, { ...opts, stream: false }, null);
@@ -2300,12 +2590,14 @@ function wireEvents() {
   const paidSelect = $("#paidModelSelect");
   if (paidSelect) paidSelect.addEventListener("change", () => syncBoxSelection(paidSelect, modelSelect, $("#paidModelBox"), $("#freeModelBox")));
   $("#toggleCustomModel").addEventListener("click", () => toggleCustomModel());
+  const offlineShowAll = $("#offlineHubShowAll");
+  if (offlineShowAll) offlineShowAll.addEventListener("change", () => renderOfflineHub());
   const statsBtn = $("#statsBtn");
-  if (statsBtn) statsBtn.addEventListener("click", () => { renderConnectionList(); renderStats(); $("#settingsModal").style.display = "flex"; });
+  if (statsBtn) statsBtn.addEventListener("click", () => { renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex"; });
   // Always-visible key setup entry: opens Settings straight at the connections.
   const keyTopBtn = $("#apiKeyBtnTop");
   if (keyTopBtn) keyTopBtn.addEventListener("click", () => {
-    renderConnectionList(); renderStats(); $("#settingsModal").style.display = "flex";
+    renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex";
     requestAnimationFrame(() => {
       const target = $("#connDivider") || $("#connectionList");
       if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2342,7 +2634,7 @@ function wireEvents() {
     saveProviderKey(state.provider, "");
   });
   $("#settingsBtn").addEventListener("click", () => {
-    closeSidebar(); renderConnectionList(); renderStats(); $("#settingsModal").style.display = "flex";
+    closeSidebar(); renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex";
     requestAnimationFrame(() => {
       const target = $("#connDivider") || $("#connectionList");
       if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
