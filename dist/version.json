@@ -1,13 +1,15 @@
 {
-  "version": "1.1.28",
+  "version": "1.1.29",
   "channel": "Stable",
   "date": "2026-12-05",
   "released": "05 Dec 2026",
-  "note": "Stable release v1.1.28 — অ্যাপের আসল লোগো এখন APK icon, splash আর সাইডবারে দেখা যাবে। Reload করুন।",
+  "note": "Stable release v1.1.29 — Android অ্যাপে এখন নিজে থেকেই নতুন APK ডাউনলোড ও ইনস্টল হয়, এবং নতুন AI connection সেটআপ (Base URL, model list, test) যোগ হয়েছে। Reload করুন।",
   "notes": [
-    "🎨 Android launcher icon, round icon, adaptive foreground ও splash screen এখন অ্যাপের নিজের লোগো থেকে তৈরি — Capacitor-এর ডিফল্ট আইকন আর নেই।",
-    "🧩 সাইডবারের brand mark-ও একই লোগো দেখায়, তাই ইনস্টল করা অ্যাপ আর ওয়েব অ্যাপ একই রকম দেখায়।",
-    "🤖 APK-এর version এখন ওয়েব অ্যাপের সাথে মিলে (1.1.28, versionCode 28)।",
-    "🛠️ Service worker cache: tanzir-ai-v32 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
+    "🔄 Android অ্যাপে auto update: নতুন version এলে APK নিজে ডাউনলোড হয়ে Android installer খুলবে (শেষ ধাপে একবার Install চাপতে হবে — Android-এর নিয়ম)।",
+    "🔌 Connections form নতুন করে সাজানো: Base URL (/v1 বা পূর্ণ endpoint), Load available models, Test connection, context limit — vLLM, Ollama, LM Studio, OpenRouter বা AI agent সবই চলবে।",
+    "🧠 Auto-compact: লম্বা চ্যাট context window-এর 75% ছুঁলে পুরোনো টার্ন সংক্ষেপ বা বাদ দেওয়া হবে (Settings-এ বদলানো যায়)।",
+    "🔒 APK এখন সঠিক release signature দিয়ে সাইন করা — debug build নয়।",
+    "⚠️ পুরোনো debug APK ইনস্টল থাকলে একবার আনইনস্টল করে নতুন APK ইনস্টল করুন (signature আলাদা)।",
+    "🛠️ Service worker cache: tanzir-ai-v33 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
   ]
 }

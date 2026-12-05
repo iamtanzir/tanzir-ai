@@ -4,7 +4,22 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.28 — 05 Dec 2026 (current stable)
+## v1.1.29 — 05 Dec 2026 (current stable)
+
+- 🔄 **In-app APK updates** — the Android app now checks the deployed site for a
+  newer version, downloads the new APK automatically and opens Android's
+  installer. No manual APK download or file manager needed.
+- 🔌 **New "connections" form, closer to real AI apps** — paste a Base URL
+  (`/v1` or a full endpoint), load the model list from `/models`, test the
+  connection, and set the context limit. Works with vLLM, Ollama, LM Studio,
+  OpenRouter-style gateways and AI agents.
+- 🧠 **Auto-compact** — long chats are summarized (default at 75% of the context
+  window) or trimmed before they overflow; configurable in Settings.
+- 🔒 **Proper release signing** for the APK (keystore kept outside the repo), so
+  Android no longer treats every build as an unverified debug app.
+- 🛠️ Service worker cache: `tanzir-ai-v33`.
+
+## v1.1.28 — 05 Dec 2026
 
 - 🎨 **Real app icon everywhere** — the Android launcher icon, round icon,
   adaptive foreground and splash screens are generated from the app's own

@@ -7,7 +7,7 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.28-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Version](https://img.shields.io/badge/version-1.1.29-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-05_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.28` |
+| **Current stable version** | `1.1.29` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v32` |
+| **Service worker cache** | `tanzir-ai-v33` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -302,9 +302,16 @@ The experimental `/proxy-api` is **disabled by default**; enable with
 
 The same app is packaged as a native Android app with **Capacitor** (`android/`).
 Build it with `npm run build`, `npx cap sync android`, then
-`.\gradlew.bat assembleDebug` inside `android/` (JDK 17 + Android SDK required).
+`.\gradlew.bat assembleRelease` inside `android/` (JDK 21 + Android SDK required).
 Full steps: [docs/MOBILE.md](docs/MOBILE.md). The APK includes the offline model
 hub, so after one model download it works with no internet.
+
+**Download:** https://iamtanzir.github.io/tanzir-ai/downloads/MrRobot.apk
+
+The Android app checks the deployed `version.json` and updates itself in-app
+(downloads the new APK and opens the installer). Since the move from a debug to
+a release signature, uninstall any older debug APK once before installing this
+one.
 
 ---
 
@@ -378,7 +385,18 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.28 — current stable · 05 Dec 2026</b></summary>
+<summary><b>v1.1.29 — current stable · 05 Dec 2026</b></summary>
+
+- 🔄 **In-app APK updates** on Android: checks the deployed site, downloads the new APK and opens the installer.
+- 🔌 **Connections form rebuilt** — Base URL (`/v1` or full endpoint), Load available models, Test connection, context limit.
+- 🧠 **Auto-compact** for long chats (summarize or trim at a configurable % of the context window).
+- 🔒 **Release-signed APK** (keystore outside the repo) instead of a debug build.
+- 🛠️ Service worker cache bumped to **tanzir-ai-v33**.
+
+</details>
+
+<details>
+<summary><b>v1.1.28 — 05 Dec 2026</b></summary>
 
 - 🎨 **Real app icon** — Android launcher/round/adaptive icons and splash screens are generated from the app logo, and the sidebar brand mark uses the same artwork.
 - 🤖 **APK versioning** matches the web app (`1.1.28`).

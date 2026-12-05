@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070c" />
   <meta name="description" content="Mr.Robot by Tanzir — a multi-provider AI console with local-first privacy." />
-  <meta name="application-version" content="1.1.28" />
+  <meta name="application-version" content="1.1.29" />
   <meta name="application-name" content="Mr.Robot by Tanzir" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -31,7 +31,7 @@
   <title>Mr.Robot by Tanzir</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=1.1.28" />
+  <link rel="stylesheet" href="styles.css?v=1.1.29" />
   <script src="https://js.puter.com/v2/"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -95,7 +95,7 @@
         </a>
         <div id="userInfo" class="user-info"></div>
         <div class="sidebar-note"><span class="dot"></span> Local-first · keys stay in your browser</div>
-        <div class="sidebar-version">Version <span id="appVersion">1.1.28</span> <span class="channel-chip">Stable</span></div>
+        <div class="sidebar-version">Version <span id="appVersion">1.1.29</span> <span class="channel-chip">Stable</span></div>
         <div class="sidebar-release">Released <span id="appReleaseDate">05 Dec 2026</span></div>
         <button id="installAppBtn" class="link-btn" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
@@ -266,6 +266,33 @@
         <span>Streaming responses</span>
         <span class="switch"><input id="streaming" type="checkbox" /><i></i></span>
       </label>
+      <div class="field-row">
+        <label for="autoCompactAt">Auto-compact at <span id="autoCompactVal" class="value-chip">75%</span></label>
+        <input id="autoCompactAt" type="range" min="50" max="95" step="5" value="75" />
+      </div>
+      <label for="fullBehavior">When the chat is full</label>
+      <select id="fullBehavior">
+        <option value="summarize">Summarize older turns</option>
+        <option value="trim">Trim oldest turns</option>
+        <option value="off">Keep everything (may fail)</option>
+      </select>
+
+      <!-- Voice output: pick the exact system voice and tune speed/pitch -->
+      <div class="divider"><span>🔊 Voice output</span></div>
+      <label for="voiceSelect">Reply voice</label>
+      <select id="voiceSelect"><option value="">Auto (best for language)</option></select>
+      <div class="field-row">
+        <label for="speechRate">Speed <span id="speechRateVal" class="value-chip">1.0×</span></label>
+        <input id="speechRate" type="range" min="0.5" max="1.5" step="0.1" value="1" />
+      </div>
+      <div class="field-row">
+        <label for="speechPitch">Tone / pitch <span id="speechPitchVal" class="value-chip">1.0</span></label>
+        <input id="speechPitch" type="range" min="0.5" max="1.5" step="0.1" value="1" />
+      </div>
+      <div class="modal-actions" style="justify-content:flex-start">
+        <button id="voiceTestBtn" class="secondary-btn small" type="button">🔊 Test voice</button>
+      </div>
+      <p id="voiceStatus" class="muted"></p>
       <div class="modal-actions">
         <button id="saveSettingsBtn" class="primary-btn">Save changes</button>
         <button id="closeSettingsBtn" class="secondary-btn">Close</button>
@@ -299,25 +326,34 @@
           </select>
         </div>
       </div>
-      <label for="cpEndpoint">Base URL / Endpoint</label>
-      <input id="cpEndpoint" type="text" placeholder="https://api.example.com/v1/chat/completions" />
-      <label for="cpModels">Default models (comma-separated)</label>
-      <input id="cpModels" type="text" placeholder="model-a, model-b" />
+      <label for="cpEndpoint">Base URL</label>
+      <input id="cpEndpoint" type="text" placeholder="https://my-vllm-server.com/v1" />
+      <p class="muted" style="margin:0 0 8px">Base URL বা পূর্ণ endpoint — দুটোই চলবে। শুধু <code>/v1</code> দিলে <code>/chat/completions</code> নিজে যোগ হবে।</p>
+      <label for="cpModels">Model IDs (comma or newline-separated)</label>
+      <textarea id="cpModels" rows="2" placeholder="openai/gpt-oss-20b, Qwen/Qwen3-14B"></textarea>
+      <div class="modal-actions" style="justify-content:flex-start;margin-bottom:8px">
+        <button id="cpLoadModelsBtn" class="secondary-btn small" type="button">Load available models</button>
+        <button id="cpTestBtn" class="secondary-btn small" type="button">Test connection</button>
+      </div>
+      <div id="cpStatus" class="muted" style="margin-bottom:8px"></div>
       <div class="form-grid">
+        <div class="field">
+          <label for="cpCtx">Context limit (tokens, optional)</label>
+          <input id="cpCtx" type="number" min="1000" step="1000" placeholder="32000" />
+        </div>
         <div class="field">
           <label for="cpAuth">Auth style</label>
           <select id="cpAuth">
             <option value="bearer">Bearer token</option>
             <option value="x-api-key">x-api-key (Anthropic)</option>
             <option value="api-key">api-key header (Azure)</option>
-            <option value="none">No auth (local)</option>
+            <option value="none">No auth (local / vLLM)</option>
           </select>
         </div>
-        <div class="field">
-          <label for="cpKey">API key (optional)</label>
-          <input id="cpKey" type="password" placeholder="sk-..." autocomplete="off" />
-        </div>
       </div>
+      <label for="cpKey">API key (optional)</label>
+      <input id="cpKey" type="password" placeholder="sk-..." autocomplete="off" />
+      <p class="muted" style="margin:0 0 8px">AI agent বা নিজের API server (vLLM, Ollama, LM Studio, OpenRouter…) হলে Auth style <b>No auth</b> বা Bearer key বেছে নিন। Key শুধু এই ব্রাউজারে থাকে।</p>
       <div class="modal-actions">
         <button id="addProviderBtn" class="primary-btn">Add provider</button>
         <button id="closeProvidersBtn" class="secondary-btn">Close</button>
@@ -352,7 +388,7 @@
         <a href="https://github.com/iamtanzir/tanzir-ai" target="_blank" rel="noopener noreferrer">Source</a>
       </div>
 
-      <div class="dev-build"><span class="channel-chip">Stable</span> v<span id="devVersion">1.1.28</span> · Released <span id="devReleaseDate">05 Dec 2026</span></div>
+      <div class="dev-build"><span class="channel-chip">Stable</span> v<span id="devVersion">1.1.29</span> · Released <span id="devReleaseDate">05 Dec 2026</span></div>
 
       <div class="legal-card" role="note">
         <div class="legal-head">
@@ -376,7 +412,7 @@
   <!-- Libraries -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-  <script src="db.js?v=1.1.28"></script>
-  <script src="app.bundle.js?v=1.1.28"></script>
+  <script src="db.js?v=1.1.29"></script>
+  <script src="app.bundle.js?v=1.1.29"></script>
 </body>
 </html>

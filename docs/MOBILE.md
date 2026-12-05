@@ -4,6 +4,9 @@ The same app, packaged as an installable Android app with **Capacitor**. The
 web app stays the single source of truth: `npm run build` produces `dist/`,
 Capacitor copies it into the Android project, and Gradle builds the APK.
 
+**Download the latest APK:**
+https://iamtanzir.github.io/tanzir-ai/downloads/MrRobot.apk
+
 ## One-time setup
 
 Requirements:
@@ -39,22 +42,60 @@ The APK is written to:
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Install it on a phone with `adb install -r app-debug.apk` (or copy the file to
-the phone and open it, allowing "install unknown apps").
+Debug builds are for local testing only (no in-app updates, different
+signature). Use the signed release build for real devices.
 
 ### Build without a local Android setup
 
 Push a `v*` tag or run the **Build Android APK** workflow from the Actions tab;
 the debug APK is uploaded as the `mr-robot-debug-apk` artifact.
 
-## Release build
+## Release build (signed)
+
+The distributed APK is a **release** build signed with a real keystore, which is
+why Android no longer shows it as an unverified debug app.
+
+Signing lives outside the repo:
+
+```
+C:\Users\User\.android-keys\mrrobot-release.jks   # keystore (BACK THIS UP)
+android/keystore.properties                        # passwords (gitignored)
+```
 
 ```powershell
 .\gradlew.bat assembleRelease
 ```
 
-A release build needs a signing keystore (`android/keystore.properties` +
-`build.gradle` signing config). Keep the keystore out of git.
+Output: `android/app/build/outputs/apk/release/app-release.apk`.
+
+Rules:
+
+- **The APK in `downloads/MrRobot.apk` must be rebuilt for every version bump.**
+  The in-app updater downloads that file; if it is stale, Android reports
+  "App not installed".
+- **Never lose the keystore or its password.** Android only installs an update
+  when it is signed with the same key, so a lost keystore means every user must
+  uninstall and reinstall.
+- Version comes from `version.json` (`versionCode = major*10000 + minor*100 +
+  patch`), so always run `npm run bump` before building a release.
+- The old debug-signed APK cannot be updated in place. Uninstall it once, then
+  install the release APK.
+
+## In-app updates
+
+The Android app checks `https://iamtanzir.github.io/tanzir-ai/version.json`.
+When a newer version exists it downloads
+`https://iamtanzir.github.io/tanzir-ai/downloads/MrRobot.apk` automatically and
+opens Android's installer.
+
+Android does not allow a normal app to install silently: the user confirms once
+in the system installer ("Install / Update"). That confirmation cannot be
+removed without device-owner privileges.
+
+If Android shows a Play Protect warning for the sideloaded APK, tap **More
+details → Install anyway**, or temporarily turn off Play Protect scanning in
+the Play Store. This warning appears for every app not distributed through Play
+and is not caused by a virus.
 
 ## Offline AI inside the app
 

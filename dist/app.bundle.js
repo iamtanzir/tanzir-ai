@@ -14,7 +14,7 @@ var MrRobotApp = (function () {
 	function requireApp () {
 		if (hasRequiredApp) return app$1;
 		hasRequiredApp = 1;
-		const APP_VERSION = "1.1.28";
+		const APP_VERSION = "1.1.29";
 		const APP_CHANNEL = "Stable";
 		const APP_RELEASE_DATE = "05 Dec 2026";
 		const STORAGE_PREFIX = "tanzirai:";
@@ -488,7 +488,7 @@ var MrRobotApp = (function () {
 		  }
 		}
 
-		const GREETING_RULE = "CRITICAL: Greet with 'Assalamu Alaikum' ONLY in the very first reply of a brand-new conversation. NEVER repeat any greeting in later replies. Continued conversations must start directly with the answer, no salam, no 'How can I help you', no introduction. Match the user's language exactly: if they write in Bengali, reply entirely in Bengali; if in English, reply entirely in English. Never mix languages in a single reply. If the user writes Bengali in Latin letters (Banglish), reply in Banglish with Latin letters only — never insert Bengali script inside a Latin word.";
+		const GREETING_RULE = "CRITICAL: Greet with 'Assalamu Alaikum' ONLY in the very first reply of a brand-new conversation. NEVER repeat any greeting in later replies. Continued conversations must start directly with the answer, no salam, no 'How can I help you', no introduction. Match the user's language exactly: if they write in Bengali, reply entirely in Bengali; if in English, reply entirely in English. Never mix languages in a single reply. Never split a word across scripts or insert Latin letters inside a Bengali word (or the reverse) — write each word completely in one script. If the user writes Bengali in Latin letters (Banglish), reply in Banglish with Latin letters only — never insert Bengali script inside a Latin word.";
 
 		const DEFAULT_SETTINGS = {
 		  systemPrompt: "You are তানজীর (Tanzir), a helpful and friendly AI assistant created by Tanzir Ahmed. Your name in Bengali is always written তানজীর (with a long ঈ), never টানজির, তানজির, or টানজীর. Always introduce yourself as তানজীর when asked who you are. " + GREETING_RULE + " Reply in the user's language (Bengali or English) and use clear Markdown when useful.",
@@ -496,6 +496,14 @@ var MrRobotApp = (function () {
 		  maxTokens: 0,
 		  streaming: true,
 		  speechLang: "auto",
+		  // Context management: when the estimated prompt reaches this share of the
+		  // model's context window, older turns are summarized (or trimmed).
+		  autoCompactAt: 75,
+		  fullBehavior: "summarize",
+		  // Voice output: "" = auto-pick the best voice for the reply language.
+		  speechVoice: "",
+		  speechRate: 1,
+		  speechPitch: 1,
 		};
 
 		let state = {
@@ -573,6 +581,15 @@ var MrRobotApp = (function () {
 		  $("#tempVal").textContent = state.settings.temperature;
 		  $("#maxTokens").value = state.settings.maxTokens || "";
 		  $("#streaming").checked = state.settings.streaming;
+		  const compactEl = $("#autoCompactAt");
+		  if (compactEl) { compactEl.value = state.settings.autoCompactAt; $("#autoCompactVal").textContent = state.settings.autoCompactAt + "%"; }
+		  const fullEl = $("#fullBehavior");
+		  if (fullEl) fullEl.value = state.settings.fullBehavior;
+		  const rateEl = $("#speechRate");
+		  if (rateEl) { rateEl.value = state.settings.speechRate; $("#speechRateVal").textContent = Number(state.settings.speechRate).toFixed(1) + "×"; }
+		  const pitchEl = $("#speechPitch");
+		  if (pitchEl) { pitchEl.value = state.settings.speechPitch; $("#speechPitchVal").textContent = Number(state.settings.speechPitch).toFixed(1); }
+		  populateVoiceSelect();
 		  updateMicTitle();
 		}
 		function saveSettings() {
@@ -582,6 +599,16 @@ var MrRobotApp = (function () {
 		  state.settings.temperature = parseFloat($("#temperature").value);
 		  state.settings.maxTokens = parseInt($("#maxTokens").value) || 0;
 		  state.settings.streaming = $("#streaming").checked;
+		  const compactEl = $("#autoCompactAt");
+		  if (compactEl) state.settings.autoCompactAt = parseInt(compactEl.value) || 75;
+		  const fullEl = $("#fullBehavior");
+		  if (fullEl) state.settings.fullBehavior = fullEl.value || "summarize";
+		  const voiceEl = $("#voiceSelect");
+		  if (voiceEl) state.settings.speechVoice = voiceEl.value || "";
+		  const rateEl = $("#speechRate");
+		  if (rateEl) state.settings.speechRate = parseFloat(rateEl.value) || 1;
+		  const pitchEl = $("#speechPitch");
+		  if (pitchEl) state.settings.speechPitch = parseFloat(pitchEl.value) || 1;
 		  localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
 		  $("#tempVal").textContent = state.settings.temperature;
 		  updateMicTitle();
@@ -2067,6 +2094,67 @@ var MrRobotApp = (function () {
 		  renderOfflineHub();
 		}
 
+		// ---------- Context management (auto-compact) ----------
+		// Rough but provider-independent token estimate: ~4 characters per token.
+		function estimateTokens(messages) {
+		  let chars = 0;
+		  (messages || []).forEach((m) => {
+		    if (!m) return;
+		    if (typeof m.content === "string") chars += m.content.length;
+		    else if (Array.isArray(m.content)) chars += openAIContentText(m.content).length;
+		    else chars += String(m.content || "").length;
+		  });
+		  return Math.ceil(chars / 4);
+		}
+		function contextLimitFor(provider, model) {
+		  const meta = modelMeta(provider.id, model);
+		  if (meta && meta.ctx) return Number(meta.ctx);
+		  if (provider && provider.defaultCtx) return Number(provider.defaultCtx);
+		  return 32000;
+		}
+		async function summarizeOlderTurns(provider, model, older, opts) {
+		  if (!older.length) return "";
+		  if (provider.type === "offline") return ""; // don't spend minutes generating a summary on-device
+		  const transcript = older.map((m) => {
+		    const text = typeof m.content === "string" ? m.content : openAIContentText(m.content);
+		    return String(m.role || "user").toUpperCase() + ": " + String(text || "").slice(0, 4000);
+		  }).join("\n\n").slice(0, 24000);
+		  const summaryMessages = [
+		    { role: "system", content: "Summarize the conversation below so it can replace the original turns as context. Keep facts, names, numbers, decisions, user preferences and open tasks. Be concise. Do not answer the user." },
+		    { role: "user", content: transcript },
+		  ];
+		  const callOpts = { ...opts, stream: false, max_tokens: 600 };
+		  let summary = "";
+		  if (provider.type === "anthropic") summary = await anthropicChat(provider, summaryMessages, callOpts, null);
+		  else summary = await openaiChat(provider, summaryMessages, callOpts, null);
+		  return String(summary || "").trim();
+		}
+		async function compactMessages(apiMessages, provider, model, opts) {
+		  const behavior = state.settings.fullBehavior || "summarize";
+		  if (behavior === "off") return apiMessages;
+		  const pct = Math.max(50, Math.min(95, Number(state.settings.autoCompactAt) || 75));
+		  const limit = contextLimitFor(provider, model);
+		  if (estimateTokens(apiMessages) < limit * pct / 100) return apiMessages;
+		  // Keep leading system messages and the most recent turns untouched.
+		  const system = [];
+		  const rest = apiMessages.slice();
+		  while (rest.length && rest[0] && rest[0].role === "system") system.push(rest.shift());
+		  if (rest.length <= 8) return apiMessages;
+		  const keep = rest.slice(-8);
+		  const older = rest.slice(0, -8);
+		  if (behavior === "summarize") {
+		    try {
+		      const summary = await summarizeOlderTurns(provider, model, older, opts);
+		      if (summary) {
+		        return [...system, { role: "system", content: "Summary of earlier conversation (auto-compacted):\n" + summary }, ...keep];
+		      }
+		    } catch (e) {
+		      console.warn("Auto-compact summary failed; trimming instead.", e);
+		    }
+		  }
+		  return [...system, { role: "system", content: "Earlier conversation was trimmed to fit the context window." }, ...keep];
+		}
+
 		// ---------- Sending ----------
 		// A missing key must never reach the network: point the user at the key field,
 		// explain the exact next step, and keep the failed attempt out of history.
@@ -2228,6 +2316,13 @@ var MrRobotApp = (function () {
 		      apiMessages.push(rest);
 		    });
 		    const opts = { model, stream: state.settings.streaming, signal: state.abortController.signal, temperature: state.settings.temperature, max_tokens: state.settings.maxTokens };
+		    // Context management: summarize/trim older turns before they overflow the
+		    // model's window. Only the outgoing request changes; saved history stays.
+		    const compactedMessages = await compactMessages(apiMessages, provider, model, opts);
+		    if (compactedMessages !== apiMessages) {
+		      apiMessages.length = 0;
+		      apiMessages.push(...compactedMessages);
+		    }
 		    // Streamed usage events may fire twice (Anthropic start/delta) — keep the
 		    // latest only, then accumulate once after the call finishes.
 		    let pendingUsage = null;
@@ -2436,6 +2531,68 @@ var MrRobotApp = (function () {
 		  });
 		}
 
+		// ---------- Custom connections: URL + model discovery ----------
+		// Accept a base URL ("https://host/v1") or a full endpoint and return the
+		// chat endpoint the provider actually expects.
+		function normalizeCustomEndpoint(raw, type) {
+		  let url = String(raw || "").trim();
+		  if (!url) return "";
+		  url = url.replace(/\/+$/, "");
+		  const chatPath = type === "anthropic" ? "/messages" : "/chat/completions";
+		  if (/\/(chat\/completions|messages)$/.test(url)) return url;
+		  if (/\/v\d+$/.test(url)) return url + chatPath;
+		  return url + "/v1" + chatPath;
+		}
+		function customModelsUrl(endpoint) {
+		  const url = String(endpoint || "").trim().replace(/\/+$/, "").replace(/\/(chat\/completions|messages)$/, "");
+		  return url + "/models";
+		}
+		function customAuthHeaders(auth, key) {
+		  const headers = {};
+		  if (!key) return headers;
+		  if (auth === "x-api-key") headers["x-api-key"] = key;
+		  else if (auth === "api-key") headers["api-key"] = key;
+		  else if (auth !== "none") headers["Authorization"] = "Bearer " + key;
+		  return headers;
+		}
+		async function fetchCustomModelIds() {
+		  const type = $("#cpType").value;
+		  const endpoint = normalizeCustomEndpoint($("#cpEndpoint").value, type);
+		  if (!endpoint) throw new Error("Base URL দিন");
+		  const res = await fetch(customModelsUrl(endpoint), { headers: customAuthHeaders($("#cpAuth").value, $("#cpKey").value.trim()) });
+		  if (!res.ok) {
+		    const err = new Error("HTTP " + res.status + (res.status === 401 || res.status === 403 ? " — API key গ্রহণ করেনি" : ""));
+		    err.status = res.status;
+		    throw err;
+		  }
+		  const data = await res.json();
+		  const list = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+		  return list.map((m) => (m && (m.id || m.name)) || "").filter(Boolean);
+		}
+		async function loadCustomModels() {
+		  const status = $("#cpStatus");
+		  if (status) status.textContent = "মডেল লোড হচ্ছে…";
+		  try {
+		    const ids = await fetchCustomModelIds();
+		    if (!ids.length) throw new Error("কোনো মডেল পাওয়া যায়নি");
+		    $("#cpModels").value = ids.join(", ");
+		    if (status) status.textContent = "✓ " + ids.length + "টি মডেল পাওয়া গেছে।";
+		  } catch (e) {
+		    if (status) status.textContent = "মডেল লোড ব্যর্থ: " + ((e && e.message) || e) + " (CORS হতে পারে)";
+		  }
+		}
+		async function testCustomConnection() {
+		  const status = $("#cpStatus");
+		  const endpoint = normalizeCustomEndpoint($("#cpEndpoint").value, $("#cpType").value);
+		  if (status) status.textContent = "সংযোগ পরীক্ষা হচ্ছে…";
+		  try {
+		    const ids = await fetchCustomModelIds();
+		    if (status) status.textContent = "✓ Connected — " + endpoint + " · " + ids.length + " মডেল";
+		  } catch (e) {
+		    if (status) status.textContent = "✗ " + ((e && e.message) || e) + " (CORS / URL যাচাই করুন)";
+		  }
+		}
+
 		function renderProviderList() {  const list = $("#providerList");
 		  list.innerHTML = "";
 		  CUSTOM_PROVIDERS.forEach((cp, idx) => {
@@ -2515,6 +2672,7 @@ var MrRobotApp = (function () {
 		  $("#reloadUpdateBtn").addEventListener("click", applyUpdateAndReload);
 		  $("#installAppBtn").addEventListener("click", installApp);
 		  $("#dismissUpdateBtn").addEventListener("click", () => {
+		    nativeUpdate.cancelled = true;
 		    updateDismissedVersion = (($("#updateVersion")?.textContent || "").replace(/^v/, "")) || updateDismissedVersion;
 		    try { if (updateDismissedVersion) localStorage.setItem(UPDATE_DISMISS_KEY, updateDismissedVersion); } catch (e) {}
 		    hideUpdateToast();
@@ -2531,16 +2689,20 @@ var MrRobotApp = (function () {
 		  });
 		  $("#addProviderBtn").addEventListener("click", async () => {
 		    const name = $("#cpName").value.trim();
-		    const endpoint = $("#cpEndpoint").value.trim();
-		    if (!name || !endpoint) { alert("Name and endpoint are required."); return; }
-		    const models = $("#cpModels").value.split(",").map((s) => s.trim()).filter(Boolean).map((id) => ({ id, label: id }));
+		    const type = $("#cpType").value;
+		    const endpoint = normalizeCustomEndpoint($("#cpEndpoint").value, type);
+		    if (!name || !endpoint) { alert("Name and Base URL are required."); return; }
+		    const ctx = parseInt($("#cpCtx").value, 10) || 0;
+		    const models = $("#cpModels").value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
+		      .map((id) => ({ id, label: id, ...(ctx ? { ctx } : {}) }));
 		    const cp = {
 		      id: "custom_" + Date.now().toString(36),
 		      label: name,
-		      type: $("#cpType").value,
+		      type,
 		      needsKey: $("#cpAuth").value !== "none",
 		      auth: $("#cpAuth").value,
 		      endpoint,
+		      defaultCtx: ctx || 32000,
 		      models,
 		      hint: "Custom provider",
 		    };
@@ -2561,7 +2723,8 @@ var MrRobotApp = (function () {
 		    await loadConversations();
 		    loadEvolutions().catch(() => {});
 		    // reset form
-		    $("#cpName").value = ""; $("#cpEndpoint").value = ""; $("#cpModels").value = ""; $("#cpKey").value = "";
+		    $("#cpName").value = ""; $("#cpEndpoint").value = ""; $("#cpModels").value = ""; $("#cpKey").value = ""; $("#cpCtx").value = "";
+		    const cpStatus = $("#cpStatus"); if (cpStatus) cpStatus.textContent = "";
 		  });
 
 		  providerSelect.addEventListener("change", async () => {
@@ -2602,6 +2765,22 @@ var MrRobotApp = (function () {
 		  $("#toggleCustomModel").addEventListener("click", () => toggleCustomModel());
 		  const offlineShowAll = $("#offlineHubShowAll");
 		  if (offlineShowAll) offlineShowAll.addEventListener("change", () => renderOfflineHub());
+		  const cpLoadModelsBtn = $("#cpLoadModelsBtn");
+		  if (cpLoadModelsBtn) cpLoadModelsBtn.addEventListener("click", loadCustomModels);
+		  const cpTestBtn = $("#cpTestBtn");
+		  if (cpTestBtn) cpTestBtn.addEventListener("click", testCustomConnection);
+		  const compactRange = $("#autoCompactAt");
+		  if (compactRange) compactRange.addEventListener("input", (e) => { $("#autoCompactVal").textContent = e.target.value + "%"; });
+		  const rateRange = $("#speechRate");
+		  if (rateRange) rateRange.addEventListener("input", (e) => { $("#speechRateVal").textContent = Number(e.target.value).toFixed(1) + "×"; });
+		  const pitchRange = $("#speechPitch");
+		  if (pitchRange) pitchRange.addEventListener("input", (e) => { $("#speechPitchVal").textContent = Number(e.target.value).toFixed(1); });
+		  const voiceTestBtn = $("#voiceTestBtn");
+		  if (voiceTestBtn) voiceTestBtn.addEventListener("click", () => {
+		    saveSettings();
+		    speakText("আসসালামু আলাইকুম। আমি Mr.Robot — বাংলা এবং English দুটোই বলতে পারি।", null);
+		  });
+		  if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
 		  const statsBtn = $("#statsBtn");
 		  if (statsBtn) statsBtn.addEventListener("click", () => { renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex"; });
 		  // Always-visible key setup entry: opens Settings straight at the connections.
@@ -2884,26 +3063,90 @@ var MrRobotApp = (function () {
 		function splitForSpeech(text) {
 		  const clean = String(text || "").replace(/\s+/g, " ").trim();
 		  if (!clean) return [];
-		  if (clean.length <= 180) return [clean];
-		  const chunks = [];
-		  let buffer = "";
-		  // Avoid lookbehind regex (not supported by older iOS Safari).
+		  const LIMIT = 180;
+		  if (clean.length <= LIMIT) return [clean];
+		  // Split at sentence boundaries (Bangla "।", Latin ".!?") and pack whole
+		  // sentences. Never cut inside a word: a Bengali word with conjuncts or a
+		  // vowel sign must reach the TTS engine in one piece, otherwise it is read as
+		  // a different/broken word or switches language mid-word.
 		  const sentences = clean.match(/[^.!?।]+[.!?।]*/g) || [clean];
+		  const out = [];
+		  let buffer = "";
+		  const flush = () => { if (buffer.trim()) out.push(buffer.trim()); buffer = ""; };
 		  sentences.forEach((sentence) => {
-		    if (!sentence) return;
-		    if ((buffer + " " + sentence).trim().length > 180 && buffer) {
-		      chunks.push(buffer.trim());
-		      buffer = sentence;
+		    const s = sentence.trim();
+		    if (!s) return;
+		    if ((buffer + " " + s).trim().length > LIMIT) {
+		      flush();
+		      if (s.length > LIMIT) {
+		        // Long sentence: pack whole words only.
+		        let line = "";
+		        s.split(/\s+/).forEach((word) => {
+		          if (line && (line + " " + word).length > LIMIT) { out.push(line); line = word; }
+		          else line = line ? line + " " + word : word;
+		        });
+		        buffer = line;
+		      } else {
+		        buffer = s;
+		      }
 		    } else {
-		      buffer = (buffer + " " + sentence).trim();
+		      buffer = buffer ? buffer + " " + s : s;
 		    }
 		  });
-		  if (buffer) chunks.push(buffer.trim());
-		  // Very long single "sentences" get hard-wrapped too.
-		  return chunks.flatMap((c) => c.length > 180 ? (c.match(/.{1,180}(\s|$)/g) || []).map((s) => s.trim()).filter(Boolean) : [c]);
+		  flush();
+		  return out;
 		}
-		function pickSpeechVoice(lang, voices) {
-		  const list = voices || (window.speechSynthesis.getVoices() || []);
+		function speechVoices() {
+		  try { return (window.speechSynthesis && window.speechSynthesis.getVoices()) || []; } catch (e) { return []; }
+		}
+		// Settings → Voice output: the user can pick the exact system voice and tune
+		// speed/pitch instead of being stuck with whatever the browser picks.
+		function populateVoiceSelect() {
+		  const sel = $("#voiceSelect");
+		  if (!sel) return;
+		  const voices = speechVoices();
+		  const current = state.settings.speechVoice || "";
+		  sel.innerHTML = "";
+		  const auto = document.createElement("option");
+		  auto.value = "";
+		  auto.textContent = "Auto (best for language)";
+		  sel.appendChild(auto);
+		  // Bangla voices first, then the rest alphabetically.
+		  const sorted = voices.slice().sort((a, b) => {
+		    const ab = /^bn/i.test(a.lang) ? 0 : 1;
+		    const bb = /^bn/i.test(b.lang) ? 0 : 1;
+		    if (ab !== bb) return ab - bb;
+		    return String(a.name).localeCompare(String(b.name));
+		  });
+		  sorted.forEach((v) => {
+		    const opt = document.createElement("option");
+		    opt.value = v.voiceURI;
+		    opt.textContent = v.name + " · " + v.lang + (v.localService ? "" : " (network)");
+		    sel.appendChild(opt);
+		  });
+		  sel.value = current && voices.some((v) => v.voiceURI === current) ? current : "";
+		  const status = $("#voiceStatus");
+		  if (status) {
+		    const bn = voices.filter((v) => /^bn/i.test(v.lang));
+		    status.textContent = bn.length
+		      ? "বাংলা voice পাওয়া গেছে: " + bn.map((v) => v.name).join(", ")
+		      : "বাংলা voice পাওয়া যায়নি — ফোনের Settings → Text-to-speech → Google Speech Services-এ বাংলা ইনস্টল করুন, নাহলে বাংলা লেখা ভুল উচ্চারণে পড়া হবে।";
+		  }
+		}
+		function preferredSpeechVoice(lang, voices) {
+		  const wanted = state.settings.speechVoice;
+		  if (wanted) {
+		    const match = (voices || []).find((v) => v.voiceURI === wanted);
+		    if (match) return match;
+		  }
+		  return pickSpeechVoice(lang, voices);
+		}
+		function speechNum(value, min, max, fallback) {
+		  const n = Number(value);
+		  if (!Number.isFinite(n)) return fallback;
+		  return Math.min(max, Math.max(min, n));
+		}
+		function pickSpeechVoice(lang, voices) {  const list = voices || (window.speechSynthesis.getVoices() || []);
 		  const wanted = String(lang || "").toLowerCase();
 		  const base = wanted.split("-")[0];
 		  const norm = (v) => String(v.lang || "").replace("_", "-").toLowerCase();
@@ -2964,16 +3207,21 @@ var MrRobotApp = (function () {
 		  }
 		  const chunks = splitForSpeech(spoken);
 		  const voices = synth.getVoices() || [];
-		  const voice = pickSpeechVoice(lang, voices);
+		  const rate = speechNum(state.settings.speechRate, 0.5, 1.5, 1);
+		  const pitch = speechNum(state.settings.speechPitch, 0.5, 1.5, 1);
 		  let started = false;
 		  try { synth.resume(); } catch (e) {}
 		  try {
 		    chunks.forEach((chunk, index) => {
+		      // Per-chunk language: a Bengali sentence stays Bengali and an English
+		      // word inside it is read by the English voice instead of a wrong one.
+		      const chunkLang = detectLanguageFromText(chunk) || lang;
+		      const chunkVoice = preferredSpeechVoice(chunkLang, voices);
 		      const utterance = new SpeechSynthesisUtterance(chunk);
-		      utterance.lang = lang;
-		      if (voice) utterance.voice = voice;
-		      utterance.rate = 1;
-		      utterance.pitch = 1;
+		      utterance.lang = chunkLang;
+		      if (chunkVoice) utterance.voice = chunkVoice;
+		      utterance.rate = rate;
+		      utterance.pitch = pitch;
 		      utterance.volume = 1;
 		      utterance.onstart = () => { started = true; };
 		      utterance.onend = utterance.onerror = () => {
@@ -2989,6 +3237,8 @@ var MrRobotApp = (function () {
 		            const retry = new SpeechSynthesisUtterance(chunk);
 		            retry.lang = lang;
 		            retry.volume = 1;
+		            retry.rate = rate;
+		            retry.pitch = pitch;
 		            retry.onstart = () => { started = true; };
 		            retry.onend = () => { _speechKeepAlive = _speechKeepAlive.filter((u) => u !== retry); };
 		            _speechKeepAlive.push(retry);
@@ -3026,6 +3276,8 @@ var MrRobotApp = (function () {
 		        const retry = new SpeechSynthesisUtterance(chunks[0] || spoken);
 		        retry.lang = lang;
 		        retry.volume = 1;
+		        retry.rate = rate;
+		        retry.pitch = pitch;
 		        retry.onstart = () => { started = true; };
 		        retry.onend = () => { _speechKeepAlive = _speechKeepAlive.filter((u) => u !== retry); };
 		        _speechKeepAlive.push(retry);
@@ -3151,6 +3403,18 @@ var MrRobotApp = (function () {
 		let updateChecking = false;
 		let updateDismissedVersion = "";
 		let updateToastHideTimer = null;
+		// The Android app is a bundled build: its version.json is the one inside the
+		// APK, so update checks must read the deployed site instead.
+		const NATIVE_UPDATE_BASE = "https://iamtanzir.github.io/tanzir-ai/";
+		const NATIVE_APK_URL = NATIVE_UPDATE_BASE + "downloads/MrRobot.apk";
+		const NATIVE_APK_FILE = "MrRobot-update.apk";
+		function isNativeApp() {
+		  return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+		}
+		function nativeInstallerPlugin() {
+		  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ApkInstaller) || null;
+		}
+		let nativeUpdate = { version: "", busy: false, cancelled: false, apkReady: false };
 		try { updateDismissedVersion = localStorage.getItem(UPDATE_DISMISS_KEY) || sessionStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch (e) { updateDismissedVersion = ""; }
 		function persistUpdateDismissed(version) {
 		  if (!version) return;
@@ -3183,9 +3447,22 @@ var MrRobotApp = (function () {
 		function showUpdateToast(version, notes) {
 		  const toast = $("#updateToast");
 		  if (!toast) return;
+		  const native = isNativeApp();
 		  // A previous toast may have a pending hide timer; cancel it or it would set
 		  // hidden=true right after this new toast is shown.
 		  if (updateToastHideTimer) { clearTimeout(updateToastHideTimer); updateToastHideTimer = null; }
+		  if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false };
+		  const summary = $("#updateSummary");
+		  if (summary) summary.textContent = native
+		    ? "নতুন APK ডাউনলোড করে ইনস্টল করুন। Android ইনস্টলের শেষ ধাপে একবার Confirm চাপতে হবে — আপনার চ্যাট হিস্টোরি মুছবে না।"
+		    : "সর্বশেষ ফিচার ও ফিক্স পেতে অ্যাপটি Reload করুন। আপনার চ্যাট হিস্টোরি মুছবে না।";
+		  const reloadBtn = $("#reloadUpdateBtn");
+		  if (reloadBtn && !nativeUpdate.busy) {
+		    reloadBtn.disabled = false;
+		    reloadBtn.textContent = native
+		      ? (nativeUpdate.apkReady ? "Install now" : "Download & install update")
+		      : "এখনই Reload করুন";
+		  }
 		  const label = $("#updateVersion");
 		  if (label) label.textContent = "v" + version;
 		  const from = $("#updateFromVersion");
@@ -3211,6 +3488,9 @@ var MrRobotApp = (function () {
 		  // invisible until the user focuses the tab).
 		  void toast.offsetWidth;
 		  toast.classList.add("show");
+		  // In the Android app, start the APK download automatically. Installing still
+		  // needs one confirmation tap in Android's own installer.
+		  if (native) setTimeout(() => { runNativeUpdate(true); }, 700);
 		}
 
 		function hideUpdateToast() {
@@ -3225,7 +3505,8 @@ var MrRobotApp = (function () {
 		  if (updateChecking || !/^https?:$/.test(location.protocol) || document.visibilityState === "hidden") return;
 		  updateChecking = true;
 		  try {
-		    const res = await fetch("version.json?ts=" + Date.now(), { cache: "no-store" });
+		    const source = isNativeApp() ? NATIVE_UPDATE_BASE : "";
+		    const res = await fetch(source + "version.json?ts=" + Date.now(), { cache: "no-store" });
 		    if (!res.ok) return;
 		    const data = await res.json();
 		    const remote = String(data.version || "").trim();
@@ -3239,7 +3520,57 @@ var MrRobotApp = (function () {
 		  }
 		}
 
+		// Android in-app update: download the new APK into the app cache, then open
+		// the system installer. Returns silently while another download is running.
+		async function runNativeUpdate(auto) {
+		  const plugin = nativeInstallerPlugin();
+		  const btn = $("#reloadUpdateBtn");
+		  if (!plugin) {
+		    if (!auto) alert("Update installer পাওয়া যায়নি। নতুন APK ম্যানুয়ালি ডাউনলোড করে ইনস্টল করুন।");
+		    return;
+		  }
+		  const version = (($("#updateVersion") || {}).textContent || "").replace(/^v/, "");
+		  if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false };
+		  if (nativeUpdate.busy || (auto && nativeUpdate.cancelled)) return;
+		  if (nativeUpdate.apkReady) {
+		    try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
+		    return;
+		  }
+		  let can = null;
+		  try { can = await plugin.canInstall(); } catch (e) {}
+		  if (!can || !can.allowed) {
+		    if (!auto) {
+		      const go = confirm("Android-এ এই অ্যাপকে APK ইনস্টল করার অনুমতি দিতে হবে।\n\nSettings খুলবেন? এখানে \"Allow from this source\" চালু করুন।");
+		      if (go) { try { await plugin.openInstallSettings(); } catch (e) {} }
+		    }
+		    return;
+		  }
+		  nativeUpdate.busy = true;
+		  if (btn) { btn.disabled = true; btn.textContent = "Downloading update…"; }
+		  let handle = null;
+		  try {
+		    handle = await plugin.addListener("progress", (p) => {
+		      if (nativeUpdate.cancelled || !btn) return;
+		      const pct = p && p.total ? Math.round((p.received / p.total) * 100) : null;
+		      btn.textContent = pct != null ? "Downloading update… " + pct + "%" : "Downloading update…";
+		    });
+		  } catch (e) {}
+		  try {
+		    await plugin.download({ url: NATIVE_APK_URL, fileName: NATIVE_APK_FILE });
+		    nativeUpdate.apkReady = true;
+		    if (btn) { btn.disabled = false; btn.textContent = "Install now"; }
+		    if (!nativeUpdate.cancelled) await plugin.install({ fileName: NATIVE_APK_FILE });
+		  } catch (e) {
+		    if (btn) { btn.disabled = false; btn.textContent = "Download & install update"; }
+		    if (!auto) alert("Update download ব্যর্থ: " + (e && (e.message || e)));
+		  } finally {
+		    nativeUpdate.busy = false;
+		    try { if (handle && handle.remove) handle.remove(); } catch (e) {}
+		  }
+		}
+
 		async function applyUpdateAndReload() {
+		  if (isNativeApp()) { await runNativeUpdate(false); return; }
 		  const btn = $("#reloadUpdateBtn");
 		  if (btn) { btn.disabled = true; btn.textContent = "Reloading…"; }
 		  // If the reload lands on the same stale bundle (cached service worker),
