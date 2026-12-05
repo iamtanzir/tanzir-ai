@@ -308,6 +308,8 @@ hub, so after one model download it works with no internet.
 
 **Download:** https://iamtanzir.github.io/tanzir-ai/downloads/MrRobot.apk
 
+**GitHub Release:** https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk
+
 The Android app checks the deployed `version.json` and updates itself in-app
 (downloads the new APK and opens the installer). Since the move from a debug to
 a release signature, uninstall any older debug APK once before installing this
