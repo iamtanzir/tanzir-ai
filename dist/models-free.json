@@ -1,9 +1,25 @@
 {
-  "generatedAt": "2026-11-17T05:54:56.051Z",
+  "generatedAt": "2026-12-02T01:46:09.872Z",
   "source": "https://gen.pollinations.ai/v1/models",
   "note": "Free, no-cost Pollinations text models (paid_only === false). Regenerated monthly by the update-free-models workflow; live sync still runs per app start.",
   "providers": {
     "pollinations": [
+      {
+        "id": "openai/gpt-6.2-sol",
+        "label": "GPT-6.2 Sol (free)",
+        "vision": true,
+        "free": true,
+        "ctx": 1050000,
+        "reasoning": false
+      },
+      {
+        "id": "tencent/hy4-flash",
+        "label": "Hy4 Flash (free)",
+        "vision": true,
+        "free": true,
+        "ctx": 524288,
+        "reasoning": false
+      },
       {
         "id": "openai/gpt-6.1-terra",
         "label": "GPT-6.1 Terra (free)",
@@ -29,6 +45,14 @@
         "reasoning": false
       },
       {
+        "id": "deepseek/deepseek-v4.1-flash-1017",
+        "label": "DeepSeek V4.1 Flash 1017 (free)",
+        "vision": true,
+        "free": true,
+        "ctx": 1048576,
+        "reasoning": false
+      },
+      {
         "id": "meta/muse-spark-open",
         "label": "Muse Spark Open (free)",
         "vision": true,
@@ -42,6 +66,14 @@
         "vision": false,
         "free": true,
         "ctx": 256000,
+        "reasoning": false
+      },
+      {
+        "id": "mistralai/mistral-large-4",
+        "label": "Mistral Large 4 (free)",
+        "vision": true,
+        "free": true,
+        "ctx": 524288,
         "reasoning": false
       },
       {
@@ -83,14 +115,6 @@
         "vision": true,
         "free": true,
         "ctx": 1048576,
-        "reasoning": false
-      },
-      {
-        "id": "openai/gpt-6-astra",
-        "label": "GPT-6 Astra (free)",
-        "vision": true,
-        "free": true,
-        "ctx": 1050000,
         "reasoning": false
       },
       {
