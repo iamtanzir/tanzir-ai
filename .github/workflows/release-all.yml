@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 env:
-  NODE_VERSION: "20"
+  NODE_VERSION: "22"
 
 jobs:
   web:
@@ -87,14 +87,13 @@ jobs:
       - run: npm run build
       - name: Build Tauri app
         working-directory: desktop/src-tauri
-        run: npx tauri build --bundles deb,appimage
+        run: npx tauri build --bundles deb
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: |
             desktop/src-tauri/target/release/mrrobot-desktop
             desktop/src-tauri/target/release/bundle/deb/*.deb
-            desktop/src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
   macos:
