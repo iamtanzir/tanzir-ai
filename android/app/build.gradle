@@ -21,6 +21,8 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "ai.tanzir.mrrobot"
     compileSdk = rootProject.ext.compileSdkVersion
+    // Pinned so the native llama.cpp build always uses an installed NDK.
+    ndkVersion = "28.2.13676358"
     defaultConfig {
         applicationId "ai.tanzir.mrrobot"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -28,6 +30,17 @@ android {
         versionCode appVersionCode
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // Real phones are arm64. x86_64 is kept so the native engine can be
+            // tested in an Android emulator.
+            abiFilters "arm64-v8a", "x86_64"
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release"
+                cppFlags "-O3"
+            }
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -51,6 +64,14 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            // llama.cpp is compiled into the APK so models run natively, with no
+            // WebGPU and no server. Sources are fetched by `npm run native:fetch`.
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
         }
     }
 }

@@ -29,8 +29,14 @@ jobs:
 
       - uses: android-actions/setup-android@v3
 
+      - name: Install NDK + CMake
+        run: sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
+
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Fetch llama.cpp sources
+        run: node scripts/fetch-llama-cpp.mjs
 
       - name: Build web app
         run: npm run build

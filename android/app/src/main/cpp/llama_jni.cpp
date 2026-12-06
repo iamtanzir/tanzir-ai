@@ -1,0 +1,311 @@
+// JNI bridge: Mr.Robot native on-device inference on top of llama.cpp.
+//
+// One Engine loads one GGUF model; generation runs on the Java worker thread
+// and every decoded token is pushed straight back to JavaScript so the chat
+// bubble can stream. No WebGPU, no browser cache, no network.
+#include <jni.h>
+#include <android/log.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "llama.h"
+
+#define TAG "MrRobotLlama"
+#define LOG_I(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOG_E(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+
+namespace {
+
+struct Engine {
+    llama_model * model = nullptr;
+    llama_context * ctx = nullptr;
+    const llama_vocab * vocab = nullptr;
+    int n_ctx = 2048;
+    int n_batch = 256;
+    std::atomic<bool> stop{false};
+};
+
+void quiet_log(enum ggml_log_level level, const char * text, void * /*user_data*/) {
+    if (level == GGML_LOG_LEVEL_ERROR) LOG_E("%s", text);
+}
+
+std::once_flag backend_once;
+
+void ensure_backend() {
+    std::call_once(backend_once, []() {
+        llama_backend_init();
+        llama_log_set(quiet_log, nullptr);
+    });
+}
+
+// Reads the whole prompt as UTF-8 bytes and tokenises it. Returns an empty
+// vector when the prompt cannot be tokenised.
+std::vector<llama_token> tokenize(const llama_vocab * vocab, const std::string & text, bool parse_special) {
+    std::vector<llama_token> tokens;
+    int32_t n = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), nullptr, 0, false, parse_special);
+    if (n < 0) n = -n;
+    if (n <= 0) return tokens;
+    tokens.resize((size_t) n);
+    int32_t got = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), tokens.data(), n, false, parse_special);
+    if (got < 0) return {};
+    tokens.resize((size_t) got);
+    return tokens;
+}
+
+// Decodes one chunk of tokens. Only the last token asks for logits, exactly
+// like llama.cpp's own common_batch_get_one helper.
+bool decode_chunk(Engine * e, const llama_token * tokens, int n_tokens) {
+    llama_memory_t mem = llama_get_memory(e->ctx);
+    llama_batch_ext * batch = llama_batch_ext_init(e->ctx);
+    if (!batch) return false;
+    llama_pos pos = llama_memory_seq_pos_max(mem, 0) + 1;
+    for (int i = 0; i < n_tokens; i++) {
+        if (llama_batch_ext_add_token(batch, 0, tokens[i]) < 0) {
+            llama_batch_ext_free(batch);
+            return false;
+        }
+        llama_batch_ext_set_pos(batch, i, &pos);
+        llama_batch_ext_set_output_logits(batch, i, i == n_tokens - 1);
+        pos++;
+    }
+    int rc = llama_process(e->ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+    llama_batch_ext_free(batch);
+    if (rc != 0) {
+        LOG_E("llama_process failed: %d", rc);
+        return false;
+    }
+    return true;
+}
+
+// Cached interface method so a lambda instance (whose own class does not
+// declare onToken) still receives tokens.
+jclass g_sink_class = nullptr;
+jmethodID g_sink_on_token = nullptr;
+
+void cache_sink(JNIEnv * env) {
+    if (g_sink_on_token) return;
+    jclass local = env->FindClass("ai/tanzir/mrrobot/LlamaNativePlugin$TokenSink");
+    if (!local) {
+        LOG_E("TokenSink interface not found");
+        return;
+    }
+    g_sink_class = (jclass) env->NewGlobalRef(local);
+    g_sink_on_token = env->GetMethodID(local, "onToken", "(Ljava/lang/String;)V");
+    env->DeleteLocalRef(local);
+}
+
+// Converts UTF-8 (what llama.cpp emits) to UTF-16 for the JVM. NewStringUTF is
+// wrong here: it expects "modified UTF-8" and mangles 4-byte emoji.
+jstring utf8_to_jstring(JNIEnv * env, const char * data, size_t len) {
+    std::vector<jchar> utf16;
+    utf16.reserve(len);
+    size_t i = 0;
+    while (i < len) {
+        unsigned char c = (unsigned char) data[i];
+        uint32_t cp;
+        size_t extra;
+        if (c < 0x80) { cp = c; extra = 0; }
+        else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; extra = 1; }
+        else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; extra = 2; }
+        else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; extra = 3; }
+        else { i++; continue; } // stray continuation byte: skip it
+        if (i + extra >= len) break;
+        bool ok = true;
+        for (size_t k = 1; k <= extra; k++) {
+            unsigned char cc = (unsigned char) data[i + k];
+            if ((cc & 0xC0) != 0x80) { ok = false; break; }
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        if (!ok) { i++; continue; }
+        i += extra + 1;
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            utf16.push_back((jchar) (0xD800 + (cp >> 10)));
+            utf16.push_back((jchar) (0xDC00 + (cp & 0x3FF)));
+        } else {
+            utf16.push_back((jchar) cp);
+        }
+    }
+    return env->NewString(utf16.data(), (jsize) utf16.size());
+}
+
+void call_sink(JNIEnv * env, jobject sink, const char * data, int len) {
+    if (!sink || !data || len <= 0) return;
+    if (!g_sink_on_token) cache_sink(env);
+    if (!g_sink_on_token) return;
+    jstring js = utf8_to_jstring(env, data, (size_t) len);
+    env->CallVoidMethod(sink, g_sink_on_token, js);
+    env->DeleteLocalRef(js);
+}
+
+} // namespace
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeLoadModel(JNIEnv * env, jclass /*clazz*/, jstring path,
+                                                         jint n_ctx, jint n_threads, jint n_batch) {
+    ensure_backend();
+    const char * cpath = env->GetStringUTFChars(path, nullptr);
+    if (!cpath) return 0;
+    std::string file(cpath);
+    env->ReleaseStringUTFChars(path, cpath);
+
+    llama_model_params mparams = llama_model_default_params();
+    mparams.n_gpu_layers = 0; // CPU only: works on every phone, no Vulkan driver needed
+    mparams.use_extra_bufts = false;
+
+    llama_model * model = llama_model_load_from_file(file.c_str(), mparams);
+    if (!model) {
+        LOG_E("could not load model: %s", file.c_str());
+        return 0;
+    }
+
+    llama_context_params cparams = llama_context_default_params();
+    cparams.n_ctx = (uint32_t) n_ctx;
+    cparams.n_batch = (uint32_t) n_batch;
+    cparams.n_ubatch = (uint32_t) (n_batch < 128 ? n_batch : 128);
+    cparams.n_threads = n_threads;
+    cparams.n_threads_batch = n_threads;
+    cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    cparams.no_perf = true;
+
+    llama_context * ctx = llama_init_from_model(model, cparams);
+    if (!ctx) {
+        LOG_E("could not create context");
+        llama_model_free(model);
+        return 0;
+    }
+
+    Engine * e = new Engine();
+    e->model = model;
+    e->ctx = ctx;
+    e->vocab = llama_model_get_vocab(model);
+    e->n_ctx = (int) llama_n_ctx(ctx);
+    e->n_batch = n_batch;
+    LOG_I("model loaded: %s (n_ctx=%d, threads=%d)", file.c_str(), e->n_ctx, n_threads);
+    return (jlong) (intptr_t) e;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeStop(JNIEnv * /*env*/, jclass /*clazz*/, jlong handle) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (e) e->stop.store(true);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeFreeModel(JNIEnv * /*env*/, jclass /*clazz*/, jlong handle) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e) return;
+    e->stop.store(true);
+    if (e->ctx) llama_free(e->ctx);
+    if (e->model) llama_model_free(e->model);
+    delete e;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeModelInfo(JNIEnv * env, jclass /*clazz*/, jlong handle) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->model) return env->NewStringUTF("");
+    char desc[256] = {0};
+    llama_model_desc(e->model, desc, sizeof(desc));
+    char out[512];
+    snprintf(out, sizeof(out), "%s · %.0fM params · n_ctx=%d", desc,
+             (double) llama_model_n_params(e->model) / 1e6, e->n_ctx);
+    return env->NewStringUTF(out);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*clazz*/, jlong handle,
+                                                        jstring prompt, jint max_tokens,
+                                                        jfloat temperature, jfloat top_p, jint top_k,
+                                                        jfloat repeat_penalty, jint seed, jobject sink) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->ctx || !e->vocab) return env->NewStringUTF("");
+
+    const char * cprompt = env->GetStringUTFChars(prompt, nullptr);
+    if (!cprompt) return env->NewStringUTF("");
+    std::string text(cprompt);
+    env->ReleaseStringUTFChars(prompt, cprompt);
+
+    e->stop.store(false);
+    std::string out;
+    out.reserve(4096);
+
+    std::vector<llama_token> tokens = tokenize(e->vocab, text, true);
+    if (tokens.empty()) {
+        LOG_E("empty prompt after tokenisation");
+        return env->NewStringUTF("");
+    }
+
+    // Fresh context for each turn: no stale KV cache from an aborted answer.
+    llama_memory_t mem = llama_get_memory(e->ctx);
+    llama_memory_clear(mem, true);
+
+    // Leave room for the answer; drop the oldest turns when the prompt alone
+    // would overflow the context window.
+    int room = e->n_ctx - (int) max_tokens - 8;
+    if (room < 64) room = 64;
+    if ((int) tokens.size() > room) {
+        tokens.erase(tokens.begin(), tokens.begin() + ((int) tokens.size() - room));
+    }
+
+    for (size_t i = 0; i < tokens.size(); i += (size_t) e->n_batch) {
+        if (e->stop.load()) break;
+        int n = (int) (tokens.size() - i);
+        if (n > e->n_batch) n = e->n_batch;
+        if (!decode_chunk(e, tokens.data() + i, n)) {
+            LOG_E("prompt decode failed at %zu", i);
+            return env->NewStringUTF(out.c_str());
+        }
+    }
+
+    llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
+    sparams.no_perf = true;
+    llama_sampler * smpl = llama_sampler_chain_init(sparams);
+    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(
+        llama_vocab_n_tokens(e->vocab), 64, repeat_penalty, 0.0f, 0.0f));
+    if (temperature <= 0.0f) {
+        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_k(top_k));
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist((uint32_t) seed));
+    }
+
+    char piece[512];
+    for (int i = 0; i < (int) max_tokens; i++) {
+        if (e->stop.load()) break;
+        llama_token id = llama_sampler_sample(smpl, e->ctx, -1);
+        if (id == LLAMA_TOKEN_NULL) break;
+        if (llama_vocab_is_eog(e->vocab, id)) break;
+
+        int n = llama_token_to_piece(e->vocab, id, piece, (int32_t) sizeof(piece), 0, false);
+        if (n < 0) {
+            // Buffer too small: the return value is the required size.
+            std::string big((size_t) (-n), '\0');
+            int n2 = llama_token_to_piece(e->vocab, id, &big[0], (int32_t) big.size(), 0, false);
+            if (n2 > 0) {
+                out.append(big.data(), (size_t) n2);
+                call_sink(env, sink, big.data(), n2);
+            }
+        } else if (n > 0) {
+            out.append(piece, (size_t) n);
+            call_sink(env, sink, piece, n);
+        }
+
+        if (!decode_chunk(e, &id, 1)) break;
+    }
+
+    llama_sampler_free(smpl);
+    LOG_I("generated %zu bytes", out.size());
+    return env->NewStringUTF(out.c_str());
+}
+
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM * /*vm*/, void * /*reserved*/) {
+    return JNI_VERSION_1_6;
+}

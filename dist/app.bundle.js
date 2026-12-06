@@ -14,9 +14,9 @@ var MrRobotApp = (function () {
 	function requireApp () {
 		if (hasRequiredApp) return app$1;
 		hasRequiredApp = 1;
-		const APP_VERSION = "1.1.29";
+		const APP_VERSION = "1.1.30";
 		const APP_CHANNEL = "Stable";
-		const APP_RELEASE_DATE = "05 Dec 2026";
+		const APP_RELEASE_DATE = "06 Dec 2026";
 		const STORAGE_PREFIX = "tanzirai:";
 		const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 		const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -180,8 +180,24 @@ var MrRobotApp = (function () {
 
 		function allProviders() {
 		  const map = { ...BUILTIN_PROVIDERS };
-		  // The offline provider only lists models actually downloaded on this device.
-		  map.offline = { ...map.offline, models: offlineModelList() };
+		  // Inside the Android app the native llama.cpp engine replaces the WebGPU
+		  // path entirely: it works on every arm64 phone and needs no WebGPU.
+		  if (nativeLlamaPlugin()) {
+		    map.native = {
+		      id: "native",
+		      label: "Offline AI (on-device, native)",
+		      type: "native",
+		      needsKey: false,
+		      auth: "none",
+		      hint: "এই মডেল ফোনের ভেতরেই চলে — WebGPU বা ইন্টারনেট লাগে না। Settings → Offline AI থেকে একবার ডাউনলোড করুন।",
+		      supportsImages: false,
+		      models: nativeModelList(),
+		    };
+		    delete map.offline;
+		  } else {
+		    // The offline provider only lists models actually downloaded on this device.
+		    map.offline = { ...map.offline, models: offlineModelList() };
+		  }
 		  CUSTOM_PROVIDERS.forEach((cp) => { map[cp.id] = cp; });
 		  return map;
 		}
@@ -721,6 +737,8 @@ var MrRobotApp = (function () {
 		    const p = allProviders()[state.provider];
 		    opt.textContent = state.provider === "offline"
 		      ? "Settings → Offline AI models থেকে মডেল ডাউনলোড করুন"
+		      : state.provider === "native"
+		        ? "Settings → Offline AI (native) থেকে মডেল ডাউনলোড করে Use করুন"
 		      : liveSyncSupported(p)
 		        ? (getApiKey(state.provider) ? "মডেল লোড হচ্ছে…" : "Settings-এ API key সেভ করুন (লাইভ মডেল লোড হবে)")
 		        : "কোনো মডেল নেই";
@@ -1986,8 +2004,29 @@ var MrRobotApp = (function () {
 		let _offlineHubBusy = false;
 		let _offlineHubList = [];
 		let _offlineHubRendered = false;
+		let _nativeHubReady = false;
+		function maybeInitNativeHub() {
+		  const plugin = nativeLlamaPlugin();
+		  const block = $("#nativeOfflineBlock");
+		  const webgpu = $("#webgpuOfflineBlock");
+		  if (!plugin) {
+		    if (block) block.style.display = "none";
+		    if (webgpu) webgpu.style.display = "";
+		    return;
+		  }
+		  if (block) block.style.display = "";
+		  if (webgpu) webgpu.style.display = "none";
+		  if (!_nativeHubReady) {
+		    _nativeHubReady = true;
+		    renderNativeHub();
+		    refreshNativeModels();
+		  } else {
+		    renderNativeHub();
+		  }
+		}
 		function maybeRenderOfflineHub() {
 		  if (!_offlineHubRendered) renderOfflineHub();
+		  maybeInitNativeHub();
 		}
 		async function renderOfflineHub() {
 		  const box = $("#offlineHubList");
@@ -2094,6 +2133,381 @@ var MrRobotApp = (function () {
 		  renderOfflineHub();
 		}
 
+		// ---------- Native on-device AI (Android APK, llama.cpp) ----------
+		// The APK contains llama.cpp compiled for the phone, so a GGUF model runs
+		// natively: no WebGPU, no browser cache, no server. Works on any arm64 phone
+		// and keeps working forever after the one-time model download.
+		//
+		// Only available inside the Android app. The browser keeps using WebLLM.
+		const NATIVE_MODELS_KEY = STORAGE_PREFIX + "nativeModels";
+		const NATIVE_CATALOG = [
+		  {
+		    file: "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+		    label: "SmolLM2 360M (দ্রুততম)",
+		    bytes: 270590880,
+		    ramMb: 900,
+		    ctx: 2048,
+		    minRamMb: 3000,
+		    url: "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf?download=true",
+		  },
+		  {
+		    file: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+		    label: "Qwen2.5 0.5B (ভালো বাংলা+English)",
+		    bytes: 491400032,
+		    ramMb: 1200,
+		    ctx: 4096,
+		    minRamMb: 3500,
+		    url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true",
+		  },
+		  {
+		    file: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+		    label: "Llama 3.2 1B (স্মার্ট, বেশি RAM)",
+		    bytes: 807694464,
+		    ramMb: 2200,
+		    ctx: 4096,
+		    minRamMb: 5000,
+		    url: "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf?download=true",
+		  },
+		];
+		let NATIVE_MODELS = {}; // file name -> { bytes, modified }
+		let NATIVE_INFO = null;
+		let _nativeLoadedModel = "";
+		let _nativeHubBusy = false;
+
+		function nativeLlamaPlugin() {
+		  const cap = typeof window !== "undefined" ? window.Capacitor : null;
+		  if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return null;
+		  const plugin = cap.Plugins && cap.Plugins.LlamaNative;
+		  return plugin && typeof plugin.generate === "function" ? plugin : null;
+		}
+		function nativeCatalogFor(file) {
+		  return NATIVE_CATALOG.find((m) => m.file === file) || null;
+		}
+		function nativeModelLabel(file) {
+		  const meta = nativeCatalogFor(file);
+		  if (meta) return meta.label;
+		  return String(file).replace(/\.gguf$/i, "");
+		}
+		function nativeCtxFor(file) {
+		  const meta = nativeCatalogFor(file);
+		  return (meta && meta.ctx) || 2048;
+		}
+		function nativeFamilyFor(file) {
+		  // Only the prompt format matters here; the stop tokens are detected by the
+		  // model's own end-of-generation token as well.
+		  return /llama-?3|llama3/i.test(file) ? "llama3" : "chatml";
+		}
+		function nativeModelList() {
+		  return Object.keys(NATIVE_MODELS).map((file) => ({
+		    id: file,
+		    label: nativeModelLabel(file),
+		    ctx: nativeCtxFor(file),
+		    vision: false,
+		    free: true,
+		  }));
+		}
+		function nativeProgress(ratio, text) {
+		  const fill = $("#nativeProgressFill");
+		  const label = $("#nativeProgressText");
+		  const pct = Math.max(0, Math.min(1, Number(ratio) || 0));
+		  if (fill) fill.style.width = Math.round(pct * 100) + "%";
+		  if (label) label.textContent = text || "";
+		}
+		async function refreshNativeModels() {
+		  const plugin = nativeLlamaPlugin();
+		  if (!plugin) return;
+		  try {
+		    const info = await plugin.info();
+		    NATIVE_INFO = info || null;
+		    const res = await plugin.listModels();
+		    const models = (res && res.models) || [];
+		    const next = {};
+		    models.forEach((m) => { if (m && m.name) next[m.name] = { bytes: m.bytes || 0, modified: m.modified || 0 }; });
+		    NATIVE_MODELS = next;
+		    try { localStorage.setItem(NATIVE_MODELS_KEY, JSON.stringify(NATIVE_MODELS)); } catch (e) {}
+		    populateProviders();
+		    populateModels();
+		    renderNativeHub();
+		  } catch (e) {
+		    console.warn("Native model scan failed", e);
+		  }
+		}
+		function renderNativeHub() {
+		  const box = $("#nativeHubList");
+		  if (!box) return;
+		  const plugin = nativeLlamaPlugin();
+		  if (!plugin) return;
+		  const info = NATIVE_INFO || {};
+		  const status = $("#nativeHubStatus");
+		  if (status) {
+		    const ram = Number(info.totalRamMb) || 0;
+		    const cores = Number(info.cores) || 0;
+		    status.textContent = "Native engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") +
+		      (info.loadedModel ? " · লোড হয়েছে: " + nativeModelLabel(info.loadedModel) : " · কোনো মডেল লোড নেই");
+		  }
+		  box.innerHTML = "";
+		  NATIVE_CATALOG.forEach((meta) => {
+		    const downloaded = !!NATIVE_MODELS[meta.file];
+		    const loaded = _nativeLoadedModel === meta.file;
+		    const tooBig = NATIVE_INFO && NATIVE_INFO.totalRamMb && meta.minRamMb > NATIVE_INFO.totalRamMb;
+		    const row = document.createElement("div");
+		    row.className = "conn-row" + (loaded ? " current" : "");
+		    row.innerHTML =
+		      '<div class="conn-top"><span class="conn-dot ' + (downloaded ? (loaded ? "ok" : "warn") : "off") + '"></span>' +
+		      '<span class="conn-name">' + escapeHtml(meta.label) + '</span>' +
+		      '<span class="conn-state ' + (downloaded ? "ok" : "off") + '">' + (downloaded ? (loaded ? "● লোড হয়েছে" : "● Downloaded") : "● Not downloaded") + '</span>' +
+		      '<span class="conn-chip">' + Math.round(meta.bytes / 1048576) + ' MB · RAM ≈ ' + meta.ramMb + ' MB</span></div>' +
+		      (tooBig ? '<div class="muted" style="margin-top:4px">⚠ এই মডেলের জন্য ফোনে প্রায় ' + (meta.minRamMb / 1024).toFixed(1) + ' GB RAM দরকার</div>' : "") +
+		      '<div class="conn-controls"><button class="secondary-btn small" data-native-download="' + escapeHtml(meta.file) + '">' +
+		      (downloaded ? "Re-download" : "Download") + '</button>' +
+		      (downloaded ? '<button class="secondary-btn small" data-native-use="' + escapeHtml(meta.file) + '">Use</button>' : "") +
+		      (downloaded ? '<button class="secondary-btn small conn-remove" data-native-delete="' + escapeHtml(meta.file) + '">Delete</button>' : "") +
+		      '</div>';
+		    box.appendChild(row);
+		  });
+		  const extra = Object.keys(NATIVE_MODELS).filter((f) => !nativeCatalogFor(f));
+		  extra.forEach((file) => {
+		    const row = document.createElement("div");
+		    row.className = "conn-row";
+		    row.innerHTML = '<div class="conn-top"><span class="conn-dot ok"></span><span class="conn-name">' + escapeHtml(nativeModelLabel(file)) +
+		      '</span><span class="conn-state ok">● Downloaded</span></div>' +
+		      '<div class="conn-controls"><button class="secondary-btn small" data-native-use="' + escapeHtml(file) + '">Use</button>' +
+		      '<button class="secondary-btn small conn-remove" data-native-delete="' + escapeHtml(file) + '">Delete</button></div>';
+		    box.appendChild(row);
+		  });
+		  box.querySelectorAll("[data-native-download]").forEach((btn) => {
+		    btn.addEventListener("click", () => downloadNativeModel(btn.dataset.nativeDownload));
+		  });
+		  box.querySelectorAll("[data-native-use]").forEach((btn) => {
+		    btn.addEventListener("click", () => useNativeModel(btn.dataset.nativeUse));
+		  });
+		  box.querySelectorAll("[data-native-delete]").forEach((btn) => {
+		    btn.addEventListener("click", () => deleteNativeModel(btn.dataset.nativeDelete));
+		  });
+		}
+		async function downloadNativeModel(file) {
+		  const plugin = nativeLlamaPlugin();
+		  const meta = nativeCatalogFor(file);
+		  if (!plugin || !meta) return;
+		  if (_nativeHubBusy) { alert("একটি ডাউনলোড চলছে — শেষ হওয়া পর্যন্ত অপেক্ষা করুন।"); return; }
+		  _nativeHubBusy = true;
+		  nativeProgress(0, "মডেল ডাউনলোড হচ্ছে… (" + Math.round(meta.bytes / 1048576) + " MB) — Wi-Fi ব্যবহার করুন। স্ক্রিন খোলা রাখুন।");
+		  let listener = null;
+		  try {
+		    listener = await plugin.addListener("downloadProgress", (ev) => {
+		      if (!ev || ev.name !== file) return;
+		      const received = Number(ev.received) || 0;
+		      const total = Number(ev.total) || meta.bytes;
+		      const text = ev.text || ("ডাউনলোড " + fmtBytes(received) + " / " + fmtBytes(total));
+		      nativeProgress(total ? received / total : 0, text);
+		    });
+		    await plugin.downloadModel({ url: meta.url, name: file });
+		    nativeProgress(1, "✓ ডাউনলোড সম্পন্ন — এখন \"Use\" চাপুন বা Chat-এ Offline AI বেছে নিন।");
+		    await refreshNativeModels();
+		  } catch (e) {
+		    nativeProgress(0, "ডাউনলোড ব্যর্থ: " + ((e && e.message) || e));
+		  } finally {
+		    if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
+		    _nativeHubBusy = false;
+		  }
+		}
+		async function useNativeModel(file) {
+		  const plugin = nativeLlamaPlugin();
+		  if (!plugin) return;
+		  nativeProgress(0.05, "মডেল মেমরিতে লোড হচ্ছে… প্রথমবার ৫–৩০ সেকেন্ড লাগতে পারে।");
+		  try {
+		    await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
+		    _nativeLoadedModel = file;
+		    NATIVE_INFO = await plugin.info().catch(() => NATIVE_INFO);
+		    state.provider = "native";
+		    state.model = file;
+		    localStorage.setItem(PROVIDER_KEY, "native");
+		    localStorage.setItem(MODEL_KEY, file);
+		    populateProviders();
+		    populateModels();
+		    renderNativeHub();
+		    nativeProgress(1, "✓ " + nativeModelLabel(file) + " প্রস্তুত — এখন ইন্টারনেট ছাড়াই চ্যাট করুন।");
+		    refreshNativeModels();
+		  } catch (e) {
+		    nativeProgress(0, "মডেল লোড ব্যর্থ: " + ((e && e.message) || e));
+		  }
+		}
+		async function deleteNativeModel(file) {
+		  const plugin = nativeLlamaPlugin();
+		  if (!plugin) return;
+		  if (!confirm("এই মডেলটি ফোন থেকে মুছে ফেলবেন? আবার ডাউনলোড না করা পর্যন্ত offline চ্যাট কাজ করবে না।")) return;
+		  try {
+		    await plugin.deleteModel({ name: file });
+		    if (_nativeLoadedModel === file) _nativeLoadedModel = "";
+		    await refreshNativeModels();
+		    nativeProgress(0, "✓ মডেল মুছে ফেলা হয়েছে।");
+		  } catch (e) {
+		    nativeProgress(0, "মুছে ফেলা যায়নি: " + ((e && e.message) || e));
+		  }
+		}
+		function buildNativePrompt(messages, file) {
+		  const family = nativeFamilyFor(file);
+		  const text = (m) => (typeof m.content === "string" ? m.content : openAIContentText(m.content));
+		  let out = "";
+		  if (family === "llama3") {
+		    // Llama 3.x templates start with the BOS token; without it the model is
+		    // noticeably weaker and may not stop cleanly.
+		    out = "<|begin_of_text|>";
+		    messages.forEach((m) => {
+		      const role = m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user");
+		      out += "<|start_header_id|>" + role + "<|end_header_id|>\n\n" + text(m) + "<|eot_id|>";
+		    });
+		    out += "<|start_header_id|>assistant<|end_header_id|>\n\n";
+		    return out;
+		  }
+		  messages.forEach((m) => {
+		    const role = m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user");
+		    out += "<|im_start|>" + role + "\n" + text(m) + "<|im_end|>\n";
+		  });
+		  out += "<|im_start|>assistant\n";
+		  return out;
+		}
+		function nativeStopStrings(file) {
+		  return nativeFamilyFor(file) === "llama3"
+		    ? ["<|eot_id|>", "<|start_header_id|>", "<|end_of_text|>", "<|endoftext|>"]
+		    : ["<|im_end|>", "<|im_start|>", "<|endoftext|>", "<|end_of_text|>"];
+		}
+		// Split a growing token buffer into "safe to show" text plus a tail that might
+		// still turn into a stop marker. Keeps answers free of template leftovers.
+		function nativeSafeSlice(buffer, stops) {
+		  let earliest = -1;
+		  stops.forEach((s) => {
+		    const i = buffer.indexOf(s);
+		    if (i >= 0 && (earliest < 0 || i < earliest)) earliest = i;
+		  });
+		  if (earliest >= 0) return { emit: buffer.slice(0, earliest), done: true, hold: 0 };
+		  let hold = 0;
+		  stops.forEach((s) => {
+		    for (let k = Math.min(s.length - 1, buffer.length); k > hold; k--) {
+		      if (buffer.endsWith(s.slice(0, k))) { hold = k; break; }
+		    }
+		  });
+		  return { emit: buffer.slice(0, buffer.length - hold), done: false, hold };
+		}
+		async function ensureNativeLoaded(file) {
+		  const plugin = nativeLlamaPlugin();
+		  if (!plugin) throw new Error("এই ডিভাইসে native AI ইঞ্জিন নেই।");
+		  if (_nativeLoadedModel === file) return;
+		  await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
+		  _nativeLoadedModel = file;
+		}
+		async function nativeChat(apiMessages, opts, onChunk) {
+		  const plugin = nativeLlamaPlugin();
+		  if (!plugin) {
+		    const err = new Error("Native AI শুধু Android অ্যাপে চলে।");
+		    err.code = "NATIVE_MISSING";
+		    throw err;
+		  }
+		  const file = opts.model;
+		  if (!file) {
+		    const err = new Error("Offline মডেল ডাউনলোড করা নেই। Settings → Offline AI থেকে একটি মডেল নামিয়ে Use করুন।");
+		    err.code = "OFFLINE_MODEL_MISSING";
+		    throw err;
+		  }
+		  const signal = opts.signal;
+		  if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+		  if (onChunk) onChunk(""); // paints the bubble immediately
+		  await ensureNativeLoaded(file);
+		  const prompt = buildNativePrompt(apiMessages, file);
+		  const stops = nativeStopStrings(file);
+		  const maxOut = opts.max_tokens > 0 ? opts.max_tokens : 512;
+		  let buffer = "";
+		  let acc = "";
+		  let stopRequested = false;
+		  let listener = null;
+		  const emit = (text, done) => {
+		    if (!text) return;
+		    acc += text;
+		    if (onChunk) onChunk(text);
+		    if (done) {
+		      stopRequested = true;
+		      try { plugin.stopGeneration(); } catch (e) {}
+		    }
+		  };
+		  const onAbort = () => {
+		    stopRequested = true;
+		    try { plugin.stopGeneration(); } catch (e) {}
+		  };
+		  if (signal) signal.addEventListener("abort", onAbort, { once: true });
+		  try {
+		    listener = await plugin.addListener("token", (ev) => {
+		      if (!ev || !ev.text) return;
+		      buffer += ev.text;
+		      const part = nativeSafeSlice(buffer, stops);
+		      if (part.done) {
+		        emit(part.emit, true);
+		        buffer = "";
+		      } else if (part.emit) {
+		        emit(part.emit, false);
+		        buffer = buffer.slice(buffer.length - (part.hold || 0));
+		      }
+		    });
+		    const res = await plugin.generate({
+		      prompt,
+		      maxTokens: maxOut,
+		      temperature: typeof opts.temperature === "number" ? opts.temperature : 0.7,
+		      topP: 0.95,
+		      topK: 40,
+		      repeatPenalty: 1.15,
+		    });
+		    if (buffer) {
+		      const part = nativeSafeSlice(buffer, stops);
+		      emit(part.emit, false);
+		      buffer = "";
+		    }
+		    if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+		    const text = (res && typeof res.text === "string" ? res.text : "") || acc;
+		    const clean = nativeSafeSlice(text, stops).emit;
+		    if (acc.trim()) {
+		      // Streaming already showed the text; return the accumulated answer.
+		      return acc.trim() ? acc : clean;
+		    }
+		    if (!clean.trim()) {
+		      const err = new Error("মডেল কোনো উত্তর দেয়নি। আরেকটি মডেল চেষ্টা করুন।");
+		      err.code = "EMPTY_RESPONSE";
+		      throw err;
+		    }
+		    if (onChunk) onChunk(clean);
+		    return clean;
+		  } finally {
+		    if (signal) signal.removeEventListener("abort", onAbort);
+		    if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
+		    if (stopRequested) { try { await plugin.stopGeneration(); } catch (e) {} }
+		  }
+		}
+		async function nativeSelfTest() {
+		  const plugin = nativeLlamaPlugin();
+		  const out = $("#nativeTestOut");
+		  if (!plugin) { if (out) out.textContent = "Native engine পাওয়া যায়নি।"; return; }
+		  if (!_nativeLoadedModel) {
+		    const first = Object.keys(NATIVE_MODELS)[0];
+		    if (!first) { if (out) out.textContent = "আগে একটি মডেল ডাউনলোড করুন।"; return; }
+		    await useNativeModel(first);
+		  }
+		  if (out) out.textContent = "টেস্ট চলছে…";
+		  let got = "";
+		  let listener = null;
+		  try {
+		    listener = await plugin.addListener("token", (ev) => { if (ev && ev.text) got += ev.text; });
+		    const res = await plugin.generate({
+		      prompt: buildNativePrompt([{ role: "user", content: "Reply with one short friendly sentence in Bengali. Do not explain." }], _nativeLoadedModel),
+		      maxTokens: 40,
+		      temperature: 0.4,
+		    });
+		    const text = (got || (res && res.text) || "").trim();
+		    if (out) out.textContent = text ? "✓ উত্তর: " + text.slice(0, 500) : "মডেল ফাঁকা উত্তর দিয়েছে।";
+		  } catch (e) {
+		    if (out) out.textContent = "টেস্ট ব্যর্থ: " + ((e && e.message) || e);
+		  } finally {
+		    if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
+		  }
+		}
+
 		// ---------- Context management (auto-compact) ----------
 		// Rough but provider-independent token estimate: ~4 characters per token.
 		function estimateTokens(messages) {
@@ -2114,7 +2528,7 @@ var MrRobotApp = (function () {
 		}
 		async function summarizeOlderTurns(provider, model, older, opts) {
 		  if (!older.length) return "";
-		  if (provider.type === "offline") return ""; // don't spend minutes generating a summary on-device
+		  if (provider.type === "offline" || provider.type === "native") return ""; // don't spend minutes generating a summary on-device
 		  const transcript = older.map((m) => {
 		    const text = typeof m.content === "string" ? m.content : openAIContentText(m.content);
 		    return String(m.role || "user").toUpperCase() + ": " + String(text || "").slice(0, 4000);
@@ -2348,6 +2762,10 @@ var MrRobotApp = (function () {
 		        accumulated = typeof msg.content === "string" ? msg.content : (Array.isArray(msg.content) ? msg.content.map((c) => c.text || "").join("") : String(msg));
 		        contentDiv.innerHTML = renderMarkdown(accumulated);
 		      }
+		    } else if (provider.type === "native") {
+		      if (state.settings.streaming) await nativeChat(apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
+		      else accumulated = await nativeChat(apiMessages, { ...opts, stream: false }, null);
+		      if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
 		    } else if (provider.type === "offline") {
 		      if (state.settings.streaming) await offlineChat(apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
 		      else accumulated = await offlineChat(apiMessages, { ...opts, stream: false }, null);
@@ -2765,6 +3183,10 @@ var MrRobotApp = (function () {
 		  $("#toggleCustomModel").addEventListener("click", () => toggleCustomModel());
 		  const offlineShowAll = $("#offlineHubShowAll");
 		  if (offlineShowAll) offlineShowAll.addEventListener("change", () => renderOfflineHub());
+		  const nativeTestBtn = $("#nativeTestBtn");
+		  if (nativeTestBtn) nativeTestBtn.addEventListener("click", () => nativeSelfTest());
+		  const nativeRefreshBtn = $("#nativeRefreshBtn");
+		  if (nativeRefreshBtn) nativeRefreshBtn.addEventListener("click", () => refreshNativeModels());
 		  const cpLoadModelsBtn = $("#cpLoadModelsBtn");
 		  if (cpLoadModelsBtn) cpLoadModelsBtn.addEventListener("click", loadCustomModels);
 		  const cpTestBtn = $("#cpTestBtn");
@@ -3648,6 +4070,9 @@ var MrRobotApp = (function () {
 		  const loader = $("#brickLoader");
 		  if (loader) loader.remove();
 		  startUpdateWatcher();
+		  // Native (APK) inference: discover downloaded GGUF models in the background
+		  // so the "Offline AI (native)" provider is ready before Settings is opened.
+		  if (nativeLlamaPlugin()) { refreshNativeModels().catch(() => {}); }
 		  // Restore the cached live list instantly, then refresh from the server.
 		  if (liveSyncSupported(allProviders()[state.provider])) fetchProviderLiveModels(state.provider);
 		}

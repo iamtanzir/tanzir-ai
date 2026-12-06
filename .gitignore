@@ -2,3 +2,20 @@ node_modules/
 .env
 *.log
 
+# Native llama.cpp sources are fetched on demand (~200 MB), never committed.
+android/app/src/main/cpp/third_party/llama.cpp/
+android/.cache/
+/build/
+build/native-*/
+
+# Local Android signing material (keystore lives OUTSIDE the repo).
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/

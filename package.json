@@ -1,6 +1,6 @@
 {
   "name": "mr-robot-by-tanzir",
-  "version": "1.1.29",
+  "version": "1.1.30",
   "description": "Mr.Robot by Tanzir — multi-provider AI chat app with a free no-key default",
   "main": "server.js",
   "engines": {
@@ -15,7 +15,9 @@
     "bump": "node scripts/bump-version.js",
     "bundle": "rollup -c && node server.js",
     "optimize": "rollup -c",
-    "mobile:sync": "npm run build && cap sync android"
+    "mobile:sync": "npm run build && cap sync android",
+    "native:fetch": "node scripts/fetch-llama-cpp.mjs",
+    "mobile:apk": "node scripts/fetch-llama-cpp.mjs && npm run mobile:sync && cd android && gradlew.bat assembleRelease"
   },
   "keywords": [
     "ai",

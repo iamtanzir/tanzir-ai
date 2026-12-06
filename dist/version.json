@@ -1,15 +1,16 @@
 {
-  "version": "1.1.29",
+  "version": "1.1.30",
   "channel": "Stable",
-  "date": "2026-12-05",
-  "released": "05 Dec 2026",
-  "note": "Stable release v1.1.29 — Android অ্যাপে এখন নিজে থেকেই নতুন APK ডাউনলোড ও ইনস্টল হয়, এবং নতুন AI connection সেটআপ (Base URL, model list, test) যোগ হয়েছে। Reload করুন।",
+  "date": "2026-12-06",
+  "released": "06 Dec 2026",
+  "note": "Stable release v1.1.30 — Android অ্যাপে এখন সত্যিকারের on-device AI ইঞ্জিন (llama.cpp) বিল্ট-ইন। WebGPU ছাড়াও, ইন্টারনেট ছাড়াও মডেল চলবে।",
   "notes": [
-    "🔄 Android অ্যাপে auto update: নতুন version এলে APK নিজে ডাউনলোড হয়ে Android installer খুলবে (শেষ ধাপে একবার Install চাপতে হবে — Android-এর নিয়ম)।",
-    "🔌 Connections form নতুন করে সাজানো: Base URL (/v1 বা পূর্ণ endpoint), Load available models, Test connection, context limit — vLLM, Ollama, LM Studio, OpenRouter বা AI agent সবই চলবে।",
-    "🧠 Auto-compact: লম্বা চ্যাট context window-এর 75% ছুঁলে পুরোনো টার্ন সংক্ষেপ বা বাদ দেওয়া হবে (Settings-এ বদলানো যায়)।",
-    "🔒 APK এখন সঠিক release signature দিয়ে সাইন করা — debug build নয়।",
-    "⚠️ পুরোনো debug APK ইনস্টল থাকলে একবার আনইনস্টল করে নতুন APK ইনস্টল করুন (signature আলাদা)।",
-    "🛠️ Service worker cache: tanzir-ai-v33 — পুরোনো bundle সার্ভ হবে না, Reload করুন।"
+    "🧠 অ্যাপের ভেতরেই native AI ইঞ্জিন (llama.cpp, arm64): WebGPU নেই এমন ফোনেও offline AI চলবে।",
+    "📥 Settings → Offline AI (native) থেকে মডেল ডাউনলোড করে Use চাপলেই ফোনের মেমোরিতে লোড হয়; এরপর ফ্লাইট মোডেও চ্যাট।",
+    "🧪 Test AI বাটন — ফোনেই একটি ছোট উত্তর তৈরি করে ইঞ্জিন যাচাই করুন।",
+    "↔️ মডেল বদলানো, ডিলিট, re-download — সব Settings থেকেই; মডেল থাকে অ্যাপের নিজের storage-এ।",
+    "🌐 ব্রাউজার ভার্সনে আগের মতোই WebLLM + WebGPU offline AI আছে (অপরিবর্তিত)।",
+    "🔊 Voice output ঠিক করা হয়েছে: Settings → Voice output থেকে voice বাছাই, Speed (0.5×–1.5×) ও Tone/pitch বদলানো যায় — বাংলা শব্দ মাঝখানে ভেঙে বা script বদলে পড়ে না।",
+    "🛠️ Service worker cache: tanzir-ai-v34 — পুরোনো bundle এড়াতে Reload করুন।"
   ]
 }

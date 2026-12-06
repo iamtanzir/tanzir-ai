@@ -4,7 +4,28 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.29 — 05 Dec 2026 (current stable)
+## v1.1.30 — 06 Dec 2026 (current stable)
+
+- 🧠 **Real native on-device AI inside the APK** — llama.cpp is compiled into the
+  app (`arm64-v8a` + `x86_64`). A GGUF model downloaded once runs natively, so
+  the Android app no longer depends on WebGPU at all. The browser build keeps
+  using WebLLM + WebGPU exactly as before.
+- 📥 **Offline AI model hub in Settings** — download, re-download, switch and
+  delete models from *Settings → Offline AI (native)*, with live progress, RAM
+  guidance per model and the app's private storage as the only location.
+- 🧪 **“Test AI” button** — generates a short answer on the phone so the engine
+  can be verified instantly, without leaving the app.
+- 🔤 **Built-in chat templates** — ChatML (Qwen 2.5, SmolLM2) and Llama 3.x
+  headers, with stop-token trimming so no `<|im_end|>` ever leaks into a reply.
+- 🛑 **Stop really stops** — generation is aborted inside llama.cpp, not only in
+  the UI, and each turn starts from a clean KV cache.
+- 🔊 **Voice output controls** — pick the exact system voice and tune speed
+  (0.5×–1.5×) and tone/pitch in *Settings → Voice output*. Bengali words are
+  never split mid-word, and each sentence keeps its own language, so a Bengali
+  reply is not read by an English voice.
+- 🛠️ Service worker cache: `tanzir-ai-v34`.
+
+## v1.1.29 — 05 Dec 2026
 
 - 🔄 **In-app APK updates** — the Android app now checks the deployed site for a
   newer version, downloads the new APK automatically and opens Android's

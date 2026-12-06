@@ -7,8 +7,8 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.29-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
-[![Release](https://img.shields.io/badge/released-05_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
+[![Version](https://img.shields.io/badge/version-1.1.30-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Release](https://img.shields.io/badge/released-06_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 [![Providers](https://img.shields.io/badge/providers-31-f472b6?style=for-the-badge)](#-31-built-in-providers)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.29` |
+| **Current stable version** | `1.1.30` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v33` |
+| **Service worker cache** | `tanzir-ai-v34` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -121,7 +121,7 @@ PORT=3001 npm start
 | **Puter (cloud)** | ❌* | Click **Continue with Puter** — a free temporary account can be created automatically. |
 | **Ollama / LM Studio** | ❌ | Local endpoints at `localhost:11434` / `localhost:1234`. |
 | **Laya Decision (local)** | ❌ | On-device typed decision router at `127.0.0.1:8765`; see [laya/README.md](laya/README.md). |
-| **Offline AI (on-device)** | ❌ | WebLLM runs small open models in your browser with WebGPU. Download once in **Settings → Offline AI models**, then chat with no internet. Works on Android Chrome 121+ and desktop Chrome/Edge. |
+| **Offline AI (on-device)** | ❌ | Two engines: the **Android APK** runs GGUF models natively with llama.cpp (no WebGPU needed); in the browser WebLLM + WebGPU runs small open models. Download once in **Settings → Offline AI**, then chat with no internet. Browser needs Chrome/Edge 121+. |
 
 > \* Puter may ask you to sign in for cloud models; no payment or API key is required for the free flow.
 
@@ -154,7 +154,7 @@ Other free-key providers: **Agnes AI** (optional direct entry; `agnes-2.5-flash`
 | Ollama (local) | `localhost:11434/v1/chat/completions` |
 | LM Studio (local) | `localhost:1234/v1/chat/completions` |
 | Laya Decision (local) | `127.0.0.1:8765/v1/chat/completions` |
-| Offline AI (on-device) | Runs locally in the browser (WebLLM + WebGPU); model files cached on device |
+| Offline AI (on-device) | Android APK: native llama.cpp (CPU, no WebGPU); browser: WebLLM + WebGPU |
 | SubQ (Savant) | `api.subq.ai/v1/chat/completions` |
 
 </details>
@@ -300,11 +300,17 @@ The experimental `/proxy-api` is **disabled by default**; enable with
 
 ### Android app (APK)
 
-The same app is packaged as a native Android app with **Capacitor** (`android/`).
-Build it with `npm run build`, `npx cap sync android`, then
-`.\gradlew.bat assembleRelease` inside `android/` (JDK 21 + Android SDK required).
-Full steps: [docs/MOBILE.md](docs/MOBILE.md). The APK includes the offline model
-hub, so after one model download it works with no internet.
+The same app is packaged as a native Android app with **Capacitor** (`android/`),
+and the APK contains a **real on-device AI engine** — llama.cpp is compiled into
+the app for `arm64-v8a` (phones) and `x86_64` (emulator), so a downloaded GGUF
+model runs natively with no WebGPU and no internet.
+
+Build it with `npm run native:fetch` (once), `npm run build`,
+`npx cap sync android`, then `.\gradlew.bat assembleRelease` inside `android/`
+(JDK 21 + Android SDK + NDK 28 + CMake required).
+Full steps: [docs/MOBILE.md](docs/MOBILE.md). In the app, open
+**Settings → Offline AI (native)**, download a model once, tap **Use**, then chat
+in airplane mode.
 
 **Download:** https://iamtanzir.github.io/tanzir-ai/downloads/MrRobot.apk
 
@@ -387,7 +393,19 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.29 — current stable · 05 Dec 2026</b></summary>
+<summary><b>v1.1.30 — current stable · 06 Dec 2026</b></summary>
+
+- 🧠 **নিজের ভেতরেই AI ইঞ্জিন** — APK-এর ভেতরে llama.cpp কম্পাইল করা (arm64), তাই WebGPU নেই এমন ফোনেও offline AI চলবে।
+- 📥 Settings → Offline AI (native): মডেল ডাউনলোড, Use, Delete, re-download — সব এক জায়গায়।
+- 🧪 **Test AI** বাটন: ফোনেই একটি ছোট উত্তর তৈরি করে ইঞ্জিন যাচাই করা যায়।
+- 🛑 Stop সত্যিই থামায় (generation llama.cpp-এর ভেতরেই abort হয়)।
+- 🔊 Voice ঠিক: Settings → Voice output-এ voice বাছাই, Speed ও Tone/pitch — বাংলা শব্দ ভাঙে না, প্রতি বাক্য নিজের ভাষায় পড়া হয়।
+- 🛠️ Service worker cache bumped to **tanzir-ai-v34**.
+
+</details>
+
+<details>
+<summary><b>v1.1.29 — 05 Dec 2026</b></summary>
 
 - 🔄 **In-app APK updates** on Android: checks the deployed site, downloads the new APK and opens the installer.
 - 🔌 **Connections form rebuilt** — Base URL (`/v1` or full endpoint), Load available models, Test connection, context limit.
