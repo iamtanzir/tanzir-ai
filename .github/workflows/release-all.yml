@@ -141,6 +141,7 @@ jobs:
         run: |
           cp -R node_modules/@capacitor/ios ios/App/CapApp-SPM/capacitor-swift-pm
           sed -i '' 's|.package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "9.1.0")|.package(path: "capacitor-swift-pm")|' ios/App/CapApp-SPM/Package.swift
+          sed -i '' 's|.iOS(.v15)|.iOS(.v16)|' ios/App/CapApp-SPM/Package.swift
           cat ios/App/CapApp-SPM/Package.swift
       - name: Build unsigned IPA
         run: |
@@ -151,6 +152,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
