@@ -1,5 +1,5 @@
 /* Tanzir AI — multi-provider chat (Puter + OpenAI-compatible + Anthropic) */
-const APP_VERSION = "1.1.31";
+const APP_VERSION = "1.1.32";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "06 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -2010,13 +2010,41 @@ function maybeInitNativeHub() {
     _nativeHubReady = true;
     renderNativeHub();
     refreshNativeModels();
+    loadHfMobileCatalog().then(() => renderNativeHub());
   } else {
     renderNativeHub();
   }
 }
 function maybeRenderOfflineHub() {
   if (!_offlineHubRendered) renderOfflineHub();
+  renderHfPcList();
   maybeInitNativeHub();
+}
+// PC only: the general Hugging Face GGUF list. Hidden inside the APK because
+// the whole WebGPU block is hidden there and mobile uses the LlamaPal catalog.
+async function renderHfPcList() {
+  const box = $("#hfPcList");
+  if (!box || _hfPcLoaded || isNativeApp()) return;
+  _hfPcLoaded = true;
+  box.innerHTML = '<div class="muted">Hugging Face তালিকা লোড হচ্ছে…</div>';
+  try {
+    const models = await hfApi("/models?filter=gguf&sort=downloads&direction=-1&limit=20");
+    box.innerHTML = "";
+    (models || []).forEach((m) => {
+      if (!m || !m.id) return;
+      const row = document.createElement("div");
+      row.className = "conn-row";
+      row.innerHTML =
+        '<div class="conn-top"><span class="conn-dot ok"></span>' +
+        '<span class="conn-name">' + escapeHtml(m.id) + '</span>' +
+        '<span class="conn-chip">↓ ' + fmtNum(m.downloads || 0) + ' · ♥ ' + fmtNum(m.likes || 0) + '</span></div>' +
+        '<div class="conn-controls"><a class="secondary-btn small" href="https://huggingface.co/' + escapeHtml(m.id) + '" target="_blank" rel="noopener">Open on Hugging Face</a></div>';
+      box.appendChild(row);
+    });
+    if (!box.children.length) box.innerHTML = '<div class="muted">কোনো GGUF মডেল পাওয়া যায়নি।</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="muted">Hugging Face তালিকা লোড করা যায়নি: ' + escapeHtml((e && e.message) || String(e)) + '</div>';
+  }
 }
 async function renderOfflineHub() {
   const box = $("#offlineHubList");
@@ -2165,6 +2193,100 @@ let _nativeLoadedModel = "";
 let _nativeHubBusy = false;
 let _nativeDownloadName = "";
 
+// ---------- Hugging Face model catalog ----------
+// The model list is fetched live instead of being hard-coded:
+//   • mobile (this APK) → only the LlamaPal organisation
+//   • PC / browser      → the general Hugging Face GGUF list
+// Results are cached for 6 hours, and the three curated models above stay as
+// an offline fallback when Hugging Face cannot be reached.
+const HF_API_BASE = "https://huggingface.co/api";
+const HF_MOBILE_AUTHOR = "LlamaPal";
+const HF_CACHE_KEY = STORAGE_PREFIX + "hfCatalogV1";
+const HF_CACHE_TTL = 6 * 60 * 60 * 1000;
+const HF_MOBILE_LIMIT = 24;
+let NATIVE_HF_CATALOG = [];
+let _hfCatalogLoading = false;
+let _hfPcLoaded = false;
+
+async function hfApi(path) {
+  const res = await fetch(HF_API_BASE + path, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("Hugging Face HTTP " + res.status);
+  return res.json();
+}
+function hfQuantLabel(file) {
+  const m = String(file).match(/([QFI][0-9A-Za-z_]+?)(?:\.gguf)?$/i);
+  return m ? m[1] : "";
+}
+function hfReadCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HF_CACHE_KEY) || "null");
+    if (!raw || !Array.isArray(raw.models) || !raw.at) return null;
+    if (Date.now() - raw.at > HF_CACHE_TTL) return null;
+    return raw;
+  } catch (e) { return null; }
+}
+async function loadHfMobileCatalog(force) {
+  if (_hfCatalogLoading) return;
+  if (!force) {
+    const cached = hfReadCache();
+    if (cached) { NATIVE_HF_CATALOG = cached.models; return; }
+  }
+  _hfCatalogLoading = true;
+  try {
+    const models = await hfApi(`/models?author=${HF_MOBILE_AUTHOR}&filter=gguf&sort=downloads&direction=-1&limit=${HF_MOBILE_LIMIT}`);
+    // Chat models only: the hub also lists image/upscaler GGUFs, which the
+    // llama.cpp chat engine cannot run.
+    const list = (models || []).filter((m) => m && m.id && (!m.pipeline_tag || m.pipeline_tag === "text-generation"));
+    const entries = [];
+    // A few models at a time: one tree request per repo gives file names+sizes.
+    for (let i = 0; i < list.length; i += 4) {
+      const batch = list.slice(i, i + 4);
+      const trees = await Promise.allSettled(batch.map((m) => hfApi(`/models/${m.id}/tree/main`)));
+      trees.forEach((res, idx) => {
+        if (res.status !== "fulfilled") return;
+        const repo = batch[idx].id;
+        (res.value || []).forEach((f) => {
+          const name = f.path || "";
+          if (!/\.gguf$/i.test(name)) return;
+          if (/mmproj/i.test(name)) return; // vision projector, not a chat model
+          if (/-\d{5}-of-\d{5}\.gguf$/i.test(name)) return; // split shards need all parts
+          const bytes = Number(f.size) || 0;
+          if (!bytes) return;
+          const repoShort = repo.split("/").pop().replace(/-GGUF$/i, "");
+          const quant = hfQuantLabel(name) || name.replace(/\.gguf$/i, "");
+          const mb = bytes / 1048576;
+          entries.push({
+            file: name,
+            repo,
+            label: repoShort + " · " + quant,
+            quant,
+            bytes,
+            ramMb: Math.round(mb * 1.1) + 256,
+            minRamMb: Math.round(mb * 1.1) + 1400,
+            ctx: 2048,
+            url: "https://huggingface.co/" + repo + "/resolve/main/" + encodeURIComponent(name) + "?download=true",
+          });
+        });
+      });
+    }
+    entries.sort((a, b) => a.bytes - b.bytes);
+    NATIVE_HF_CATALOG = entries;
+    try { localStorage.setItem(HF_CACHE_KEY, JSON.stringify({ at: Date.now(), models: entries })); } catch (e) {}
+  } catch (e) {
+    console.warn("Hugging Face catalog failed", e);
+  } finally {
+    _hfCatalogLoading = false;
+  }
+}
+function nativeCatalogAll() {
+  return NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG : NATIVE_CATALOG;
+}
+async function refreshNativeHub() {
+  await refreshNativeModels();
+  await loadHfMobileCatalog(true);
+  renderNativeHub();
+}
+
 function nativeLlamaPlugin() {
   const cap = typeof window !== "undefined" ? window.Capacitor : null;
   if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return null;
@@ -2172,7 +2294,7 @@ function nativeLlamaPlugin() {
   return plugin && typeof plugin.generate === "function" ? plugin : null;
 }
 function nativeCatalogFor(file) {
-  return NATIVE_CATALOG.find((m) => m.file === file) || null;
+  return NATIVE_HF_CATALOG.find((m) => m.file === file) || NATIVE_CATALOG.find((m) => m.file === file) || null;
 }
 function nativeModelLabel(file) {
   const meta = nativeCatalogFor(file);
@@ -2233,11 +2355,12 @@ function renderNativeHub() {
   if (status) {
     const ram = Number(info.totalRamMb) || 0;
     const cores = Number(info.cores) || 0;
-    status.textContent = "Native engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") +
+    const hf = NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG.length + " HF মডেল" : (_hfCatalogLoading ? "HF তালিকা লোড হচ্ছে…" : "HF তালিকা নেই");
+    status.textContent = "Native engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + " · " + hf +
       (info.loadedModel ? " · লোড হয়েছে: " + nativeModelLabel(info.loadedModel) : " · কোনো মডেল লোড নেই");
   }
   box.innerHTML = "";
-  NATIVE_CATALOG.forEach((meta) => {
+  nativeCatalogAll().slice(0, 40).forEach((meta) => {
     const downloaded = !!NATIVE_MODELS[meta.file];
     const loaded = _nativeLoadedModel === meta.file;
     const tooBig = NATIVE_INFO && NATIVE_INFO.totalRamMb && meta.minRamMb > NATIVE_INFO.totalRamMb;
@@ -3179,7 +3302,7 @@ function wireEvents() {
   const nativeTestBtn = $("#nativeTestBtn");
   if (nativeTestBtn) nativeTestBtn.addEventListener("click", () => nativeSelfTest());
   const nativeRefreshBtn = $("#nativeRefreshBtn");
-  if (nativeRefreshBtn) nativeRefreshBtn.addEventListener("click", () => refreshNativeModels());
+  if (nativeRefreshBtn) nativeRefreshBtn.addEventListener("click", () => refreshNativeHub());
   const cpLoadModelsBtn = $("#cpLoadModelsBtn");
   if (cpLoadModelsBtn) cpLoadModelsBtn.addEventListener("click", loadCustomModels);
   const cpTestBtn = $("#cpTestBtn");

@@ -106,10 +106,14 @@ and `x86_64`), so Android does not need WebGPU for on-device chat. The model
 file is downloaded once and kept in the app's private storage.
 
 1. Open **Settings → Offline AI — built into the app (native)**.
-2. Download a model once (Wi-Fi recommended; 270–770 MB).
+2. Pick a model from the live **Hugging Face (LlamaPal)** catalog and download
+   it once (Wi-Fi recommended; sizes are shown per file).
 3. Tap **Use**, then chat with **Offline AI (on-device, native)** — no internet.
 
-Recommended models:
+The catalog is fetched from `huggingface.co/api` (`author=LlamaPal`, GGUF chat
+models only, cached for 6 hours). New models in the organisation therefore
+appear without an app update. When Hugging Face cannot be reached, three
+curated models stay available as a fallback:
 
 | Model | Size | Notes |
 |---|---|---|

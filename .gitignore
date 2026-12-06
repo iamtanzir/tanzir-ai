@@ -19,3 +19,8 @@ android/.gradle/
 android/build/
 android/app/build/
 android/capacitor-cordova-android-plugins/
+
+# Desktop (Tauri) build output
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/node_modules/

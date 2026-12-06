@@ -1,14 +1,13 @@
 {
-  "version": "1.1.31",
+  "version": "1.1.32",
   "channel": "Stable",
   "date": "2026-12-06",
   "released": "06 Dec 2026",
-  "note": "Stable release v1.1.31 — Android অ্যাপে Voice output এখন কাজ করে (ফোনের নিজের Text-to-speech engine দিয়ে)।",
+  "note": "Stable release v1.1.32 — মডেল তালিকা এখন Hugging Face থেকে লাইভ আসে, সাথে Tauri 2 desktop app।",
   "notes": [
-    "🔊 Android অ্যাপে Voice output ঠিক হয়েছে: আগে WebView-এ ভয়েস সাপোর্ট ছিল না — এখন ফোনের নিজের Text-to-speech engine ব্যবহার হয়।",
-    "🗣 Settings → Voice output থেকে voice বাছাই, Speed (0.5×–1.5×) ও Tone/pitch বদলানো যায়; বাংলা বাক্য বাংলা voice-এ, English বাক্য English voice-এ পড়া হয়।",
-    "🔤 শব্দ মাঝখানে ভাঙে না — প্রতিটি বাক্য আলাদা chunk হিসেবে তার নিজের ভাষায় পড়া হয়।",
-    "🌐 ব্রাউজার ভার্সন আগের মতোই browser speech synthesis ব্যবহার করে (অপরিবর্তিত)।",
-    "🛠️ Service worker cache: tanzir-ai-v35 — পুরোনো bundle এড়াতে Reload করুন।"
+    "🤗 মডেল তালিকা এখন Hugging Face থেকে লাইভ লোড হয় — মোবাইল অ্যাপে শুধু LlamaPal organisation-এর GGUF মডেল দেখায় (নতুন মডেল এলে অ্যাপ আপডেট ছাড়াই দেখা যাবে)।",
+    "💻 PC-তে Settings → Offline AI-এ Hugging Face-এর জনপ্রিয় GGUF মডেলের তালিকা (llama.cpp / LM Studio / Ollama-র জন্য)।",
+    "🖥️ নতুন Tauri 2 desktop app scaffold — Windows, Linux ও macOS-এ একই অ্যাপ (desktop/ ফোল্ডারে)।",
+    "🛠️ Service worker cache: tanzir-ai-v36 — পুরোনো bundle এড়াতে Reload করুন।"
   ]
 }

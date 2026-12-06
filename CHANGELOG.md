@@ -4,7 +4,24 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.31 — 06 Dec 2026 (current stable)
+## v1.1.32 — 06 Dec 2026 (current stable)
+
+- 🤗 **Live Hugging Face model catalog** — the model list is no longer
+  hard-coded. On mobile it comes from the **LlamaPal** organisation
+  (`huggingface.co/LlamaPal/models`): GGUF chat models with their file sizes,
+  fetched live and cached for 6 hours, so new models appear without an app
+  update. The three curated models stay as an offline fallback.
+- 💻 **PC model list** — on desktop the app shows the most downloaded GGUF
+  models from the general Hugging Face catalog
+  (`huggingface.co/models`) with links to each model page.
+- 🖥️ **Tauri 2 desktop app** — a new `desktop/` Tauri 2 shell wraps the same
+  web app for Windows, Linux and macOS (build instructions in
+  `desktop/README.md`).
+- 🎛 Chat-only filtering: image/upscaler GGUFs from the organisation are
+  hidden, and split/multipart GGUF shards are skipped.
+- 🛠️ Service worker cache: `tanzir-ai-v36`.
+
+## v1.1.31 — 06 Dec 2026
 
 - 🔊 **Voice output now works inside the Android app** — the Android WebView
   has no `speechSynthesis` at all, which is why every voice action showed
