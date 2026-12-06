@@ -133,14 +133,20 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Add the iOS project
-        run: npx cap add ios --packagemanager CocoaPods
-      - name: Install CocoaPods dependencies
-        run: cd ios/App && pod install
+        run: npx cap add ios
+      # capacitor-swift-pm has no stable 9.x tag yet, so the generated
+      # Package.swift cannot resolve it. Link the Swift package that ships in
+      # @capacitor/ios instead (same sources, local path).
+      - name: Use the locally installed Capacitor Swift package
+        run: |
+          cp -R node_modules/@capacitor/ios ios/App/CapApp-SPM/capacitor-swift-pm
+          sed -i '' 's|.package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "9.1.0")|.package(path: "capacitor-swift-pm")|' ios/App/CapApp-SPM/Package.swift
+          cat ios/App/CapApp-SPM/Package.swift
       - name: Build unsigned IPA
         run: |
           cd ios/App
           xcodebuild \
-            -workspace App.xcworkspace \
+            -project App.xcodeproj \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
