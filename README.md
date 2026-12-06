@@ -47,7 +47,7 @@ Every release keeps the version in `package.json`, `manifest.json`, `version.jso
 
 ---
 
-## ✨ Highlights
+## Highlights
 
 | | |
 |---|---|

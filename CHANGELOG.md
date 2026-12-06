@@ -371,7 +371,7 @@ always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
 ## v1.1.3 — November 2026
 
-- ✨ Polish pass: PWA safe areas, responsive topbar, footer and identity.
+- Polish pass: PWA safe areas, responsive topbar, footer and identity.
 
 ## v1.1.2 — November 2026
 
