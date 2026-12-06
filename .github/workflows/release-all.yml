@@ -134,13 +134,11 @@ jobs:
       - run: npm run build
       - name: Add the iOS project
         run: npx cap add ios
-      - name: Install CocoaPods
-        run: cd ios/App && pod install
       - name: Build unsigned IPA
         run: |
           cd ios/App
           xcodebuild \
-            -workspace App.xcworkspace \
+            -project App.xcodeproj \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
