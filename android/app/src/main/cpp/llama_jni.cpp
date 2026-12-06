@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -216,6 +217,50 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeModelInfo(JNIEnv * env, jclass /*
     snprintf(out, sizeof(out), "%s · %.0fM params · n_ctx=%d", desc,
              (double) llama_model_n_params(e->model) / 1e6, e->n_ctx);
     return env->NewStringUTF(out);
+}
+
+// Formats a chat with the template stored inside the GGUF. Every model family
+// (ChatML, Llama 3, Gemma, MiniCPM, ...) expects different markers; using the
+// model's own template is what keeps its answers coherent.
+// `messages` is "role\x1fcontent\x1e role\x1fcontent ...".
+extern "C" JNIEXPORT jstring JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeChatTemplate(JNIEnv * env, jclass /*clazz*/, jlong handle,
+                                                            jstring messages, jboolean add_assistant) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->model) return nullptr;
+    const char * tmpl = llama_model_chat_template(e->model, nullptr);
+    if (!tmpl || !*tmpl) return nullptr;
+
+    const char * raw = env->GetStringUTFChars(messages, nullptr);
+    if (!raw) return nullptr;
+    std::string data(raw);
+    env->ReleaseStringUTFChars(messages, raw);
+
+    // std::deque keeps the strings in place while the chat entries point at them.
+    std::deque<std::string> storage;
+    std::vector<llama_chat_message> chat;
+    size_t start = 0;
+    while (start < data.size()) {
+        size_t end = data.find('\x1e', start);
+        if (end == std::string::npos) end = data.size();
+        std::string item = data.substr(start, end - start);
+        size_t sep = item.find('\x1f');
+        if (sep != std::string::npos) {
+            storage.push_back(item.substr(0, sep));
+            storage.push_back(item.substr(sep + 1));
+            chat.push_back({storage[storage.size() - 2].c_str(), storage[storage.size() - 1].c_str()});
+        }
+        start = end + 1;
+    }
+    if (chat.empty()) return nullptr;
+
+    int32_t needed = llama_chat_apply_template(tmpl, chat.data(), chat.size(), add_assistant != 0, nullptr, 0);
+    if (needed <= 0) return nullptr;
+    std::vector<char> buf((size_t) needed + 1, 0);
+    int32_t written = llama_chat_apply_template(tmpl, chat.data(), chat.size(), add_assistant != 0,
+                                               buf.data(), (int32_t) buf.size());
+    if (written <= 0) return nullptr;
+    return utf8_to_jstring(env, buf.data(), (size_t) written);
 }
 
 extern "C" JNIEXPORT jstring JNICALL

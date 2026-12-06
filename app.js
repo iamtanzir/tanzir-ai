@@ -1,5 +1,5 @@
-/* Tanzir AI — multi-provider chat (Puter + OpenAI-compatible + Anthropic) */
-const APP_VERSION = "1.1.32";
+/* Tanzir AI — multi-provider chat (OpenAI-compatible + Anthropic) */
+const APP_VERSION = "1.1.33";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "06 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -32,10 +32,6 @@ const BUILTIN_PROVIDERS = {
     models:[
       {id:"agnes-2.5-flash",label:"Agnes 2.5 Flash (free trial)",vision:false,free:true,ctx:524288,maxOut:65536},
       {id:"agnes-3.0-flash",label:"Agnes 3.0 Flash (free trial)",vision:false,free:true}]},
-  puter: { id:"puter", label:"Puter (cloud)", type:"puter", needsKey:false, supportsImages:true, models:[
-    {id:"gpt-5.4-nano",label:"GPT-5.4 Nano (cheap)",vision:true,ctx:128000},{id:"gpt-5.6-luna",label:"GPT-5.6 Luna",vision:true,ctx:128000},
-    {id:"claude-sonnet-4-6",label:"Claude Sonnet 4.6",vision:true,ctx:200000},{id:"claude-opus-4-8",label:"Claude Opus 4.8",vision:true,ctx:200000},
-    {id:"gemini-3.5-flash-lite",label:"Gemini 3.5 Flash Lite",vision:true,ctx:1048576},{id:"deepseek-chat",label:"DeepSeek Chat (text only)",vision:false,ctx:65536}]},
   gemini: { id:"gemini", label:"Google Gemini (FREE)", type:"openai", needsKey:true, auth:"bearer", supportsImages:true,
     endpoint:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     hint:"aistudio.google.com → Get API key (free, no card)",
@@ -804,7 +800,7 @@ function updateStatus() {
   let text = "READY";
   let mode = "ok";
   if (state.sending) { text = "GENERATING"; mode = "busy"; }
-  else if (state.provider === "puter" && !state.user) { text = "SIGN IN REQUIRED"; mode = "warn"; }
+  else if (state.provider === "native") { text = "OFFLINE"; mode = "ok"; }
   else if (p && p.needsKey && !getApiKey(state.provider)) { text = "API KEY REQUIRED"; mode = "warn"; }
   label.textContent = text;
   pill.dataset.state = mode;
@@ -873,49 +869,30 @@ function currentModel() {
   return freeVal || paidVal;
 }
 
-// ---------- Auth ----------
+// ---------- Local-only history ----------
+// Accounts were removed: conversations always live in this browser/device.
 async function refreshAuth() {
-  // ensure profile scope is computed before any storage access
   if (!state._profileId) state._profileId = await getProfileId();
-  try {
-    const signedIn = await puter.auth.isSignedIn();
-    if (signedIn) {
-      state.user = await puter.auth.getUser();
-      $("#signInBtn").style.display = "none";
-      $("#signOutBtn").style.display = "inline-block";
-      userInfoEl.textContent = (state.user?.username || state.user?.email || "Signed in") + " (Puter)";
-      await loadConversations();
-    } else {
-      state.user = null;
-      $("#signInBtn").style.display = "inline-block";
-      $("#signOutBtn").style.display = "none";
-      userInfoEl.textContent = "Sign in with Puter to start (free credits)";
-      state.conversations = [];
-      await loadLocalConversations();
-      renderConvList();
-      // Never clobber a conversation the user already started while the auth check was pending.
-      if (state.conversations.length && !state.currentId) await openConversation(state.conversations[0].id);
-      else if (!state.conversations.length && !state.currentId) newConversation();
-    }
-  } catch (e) { console.error(e); }
+  state.user = null;
+  const signIn = $("#signInBtn");
+  const signOut = $("#signOutBtn");
+  if (signIn) signIn.style.display = "none";
+  if (signOut) signOut.style.display = "none";
+  if (userInfoEl) userInfoEl.textContent = "এই ডিভাইসে সংরক্ষিত";
+  state.conversations = [];
+  await loadLocalConversations();
+  renderConvList();
+  if (state.conversations.length && !state.currentId) await openConversation(state.conversations[0].id);
+  else if (!state.conversations.length && !state.currentId) newConversation();
   renderConnectionList();
   updateStatus();
 }
 
 // ---------- Conversations ----------
-function storageMode() { return state.user ? "puter" : "local"; }
+function storageMode() { return "local"; }
 async function loadConversations() {
   if (!state._profileId) state._profileId = await getProfileId();
-  if (!state.user) {
-    await loadLocalConversations();
-    renderConvList();
-    if (state.conversations.length && !state.currentId) await openConversation(state.conversations[0].id);
-    else if (!state.conversations.length) newConversation();
-    return;
-  }
-  try { const idx = await puter.kv.get(INDEX_KEY()); state.conversations = Array.isArray(idx) ? idx : []; }
-  catch (e) { state.conversations = []; }
-  state.conversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  await loadLocalConversations();
   renderConvList();
   if (state.conversations.length && !state.currentId) await openConversation(state.conversations[0].id);
   else if (!state.conversations.length) newConversation();
@@ -925,23 +902,18 @@ async function loadLocalConversations() {
   state.conversations.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 async function saveIndex() {
-  if (state.user) await puter.kv.set(INDEX_KEY(), state.conversations);
-  else await window.tanzirDB.set(INDEX_KEY(), state.conversations);
+  await window.tanzirDB.set(INDEX_KEY(), state.conversations);
 }
 async function loadConv(id) {
-  if (state.user) return (await puter.kv.get(CONV_KEY(id))) || null;
   try { return await window.tanzirDB.get(CONV_KEY(id)); } catch (e) { return null; }
 }
 async function saveConv(conv, options) {
   if (!(options && options.preserveTimestamp)) conv.updatedAt = Date.now();
-  if (state.user) await puter.kv.set(CONV_KEY(conv.id), conv);
-  else {
-    try {
-      await window.tanzirDB.set(CONV_KEY(conv.id), conv);
-    } catch (e) {
-      console.warn("Could not save conversation:", e);
-      return;
-    }
+  try {
+    await window.tanzirDB.set(CONV_KEY(conv.id), conv);
+  } catch (e) {
+    console.warn("Could not save conversation:", e);
+    return;
   }
   const entry = state.conversations.find((c) => c.id === conv.id);
   if (entry) { entry.title = conv.title; entry.updatedAt = conv.updatedAt; entry.provider = conv.provider; }
@@ -1033,7 +1005,7 @@ async function openConversation(id) {
 }
 async function deleteConversation(id) {
   if (!confirm("এই চ্যাটটি ডিলিট করবেন? (Delete this conversation?)")) return;
-  if (state.user) await puter.kv.del(CONV_KEY(id)); else await window.tanzirDB.del(CONV_KEY(id));
+  await window.tanzirDB.del(CONV_KEY(id));
   state.conversations = state.conversations.filter((c) => c.id !== id);
   await saveIndex();
   if (state.currentId === id) {
@@ -1524,7 +1496,7 @@ function formatAssistantError(e, provider) {
     hint = "আবার চেষ্টা করুন, মডেল বদলান, অথবা অন্য প্রোভাইডার বেছে নিন।";
   } else if (e && e.status === 400 && imageRejected) {
     head = `**${label}** ছবি ইনপুট সাপোর্ট করে না।`;
-    hint = "ছবিটা সরিয়ে টেক্সট আকারে আবার পাঠান, অথবা **Puter / Google Gemini / OpenAI**-এর মতো ভিশন-সাপোর্টেড প্রোভাইডার বেছে নিন।";
+    hint = "ছবিটা সরিয়ে টেক্সট আকারে আবার পাঠান, অথবা **Google Gemini / OpenAI**-এর মতো ভিশন-সাপোর্টেড প্রোভাইডার বেছে নিন।";
   } else if (e && e.status === 400) {
     head = `**${label}** অনুরোধটি গ্রহণ করেনি (HTTP 400)।`;
     hint = "মডেল/parameter সঠিক আছে কি না দেখুন, অথবা অন্য মডেল বেছে নিন।";
@@ -2258,7 +2230,7 @@ async function loadHfMobileCatalog(force) {
           entries.push({
             file: name,
             repo,
-            label: repoShort + " · " + quant,
+            label: repo.split("/")[0] + "/" + repoShort + " · " + quant,
             quant,
             bytes,
             ramMb: Math.round(mb * 1.1) + 256,
@@ -2345,6 +2317,38 @@ async function refreshNativeModels() {
     console.warn("Native model scan failed", e);
   }
 }
+function nativeFileLabel(file) {
+  // "LlamaPal/LFM2.5-350M-QAD-Q4_0-GGUF" → "LFM2.5-350M-QAD-Q4_0"
+  const meta = nativeCatalogFor(file);
+  if (meta && meta.repo) return meta.repo.split("/").pop().replace(/-GGUF$/i, "");
+  return String(file).replace(/\.gguf$/i, "");
+}
+function nativeModelOrg(file) {
+  const meta = nativeCatalogFor(file);
+  if (meta && meta.repo) return meta.repo.split("/")[0];
+  return "Local";
+}
+function nativeStorageTotals() {
+  let used = 0;
+  Object.keys(NATIVE_MODELS).forEach((f) => { used += Number(NATIVE_MODELS[f] && NATIVE_MODELS[f].bytes) || 0; });
+  const free = Number(NATIVE_INFO && NATIVE_INFO.freeBytes) || 0;
+  return { used, free };
+}
+function nativeSizeChip(bytes) {
+  const mb = bytes / 1048576;
+  if (mb < 600) return "Fast";
+  if (mb < 2200) return "Medium";
+  return "Large";
+}
+function updateNativeStorage() {
+  const fill = $("#nativeStorageFill");
+  const text = $("#nativeStorageText");
+  const { used, free } = nativeStorageTotals();
+  if (!text) return;
+  const total = used + free;
+  if (fill) fill.style.width = total > 0 ? Math.max(2, Math.round((used / total) * 100)) + "%" : "2%";
+  text.textContent = fmtBytes(used) + " used by models · " + (free ? fmtBytes(free) + " free" : "free space unknown");
+}
 function renderNativeHub() {
   const box = $("#nativeHubList");
   if (!box) return;
@@ -2355,42 +2359,85 @@ function renderNativeHub() {
   if (status) {
     const ram = Number(info.totalRamMb) || 0;
     const cores = Number(info.cores) || 0;
-    const hf = NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG.length + " HF মডেল" : (_hfCatalogLoading ? "HF তালিকা লোড হচ্ছে…" : "HF তালিকা নেই");
-    status.textContent = "Native engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + " · " + hf +
-      (info.loadedModel ? " · লোড হয়েছে: " + nativeModelLabel(info.loadedModel) : " · কোনো মডেল লোড নেই");
+    const hf = NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG.length + " HF models" : (_hfCatalogLoading ? "loading HF models…" : "HF list unavailable");
+    status.textContent = "Engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + " · " + hf +
+      (info.loadedModel ? " · loaded: " + nativeFileLabel(info.loadedModel) : "");
   }
+  updateNativeStorage();
+  const query = String(($("#nativeSearch") && $("#nativeSearch").value) || "").trim().toLowerCase();
+  const all = nativeCatalogAll().slice();
+  const matches = (m) => !query
+    || String(m.file).toLowerCase().includes(query)
+    || String(m.label).toLowerCase().includes(query)
+    || String(m.repo || "").toLowerCase().includes(query);
+  const downloaded = all.filter((m) => NATIVE_MODELS[m.file] && matches(m));
+  const available = all.filter((m) => !NATIVE_MODELS[m.file] && matches(m)).slice(0, 30);
+  const extras = Object.keys(NATIVE_MODELS).filter((f) => !nativeCatalogFor(f) && (!query || f.toLowerCase().includes(query)));
   box.innerHTML = "";
-  nativeCatalogAll().slice(0, 40).forEach((meta) => {
-    const downloaded = !!NATIVE_MODELS[meta.file];
-    const loaded = _nativeLoadedModel === meta.file;
-    const tooBig = NATIVE_INFO && NATIVE_INFO.totalRamMb && meta.minRamMb > NATIVE_INFO.totalRamMb;
+  const section = (title) => {
+    const el = document.createElement("div");
+    el.className = "model-section-title";
+    el.textContent = title;
+    box.appendChild(el);
+  };
+  const ram = Number(info.totalRamMb) || 0;
+  const card = (meta) => {
+    const file = meta.file;
+    const downloaded = !!NATIVE_MODELS[file];
+    const loaded = _nativeLoadedModel === file;
+    const downloading = _nativeDownloadName === file;
+    const tooBig = ram && meta.minRamMb > ram;
     const row = document.createElement("div");
-    row.className = "conn-row" + (loaded ? " current" : "");
+    row.className = "model-card" + (loaded ? " current" : "") + (downloading ? " downloading" : "");
+    row.dataset.model = file;
+    const chips = [
+      '<span class="model-chip ok">Chat</span>',
+      meta.quant ? '<span class="model-chip">' + escapeHtml(meta.quant) + '</span>' : "",
+      '<span class="model-chip">' + nativeSizeChip(meta.bytes) + '</span>',
+      downloaded ? '<span class="model-chip hot">Downloaded</span>' : "",
+      tooBig ? '<span class="model-chip hot">RAM বেশি লাগবে</span>' : "",
+    ].filter(Boolean).join("");
+    const actions = downloading
+      ? '<button class="model-btn cancel" data-native-cancel="' + escapeHtml(file) + '">Cancel</button>'
+      : '<button class="model-btn ' + (downloaded ? "" : "primary") + '"' + (tooBig ? ' disabled title="ফোনের RAM যথেষ্ট নয়"' : "") + ' data-native-download="' + escapeHtml(file) + '">' + (downloaded ? "Re-download" : "Download") + '</button>' +
+        (downloaded ? '<button class="model-btn primary" data-native-use="' + escapeHtml(file) + '">' + (loaded ? "Loaded ✓" : "Use") + '</button>' : "") +
+        (downloaded ? '<button class="model-btn cancel" data-native-delete="' + escapeHtml(file) + '">Delete</button>' : "");
     row.innerHTML =
-      '<div class="conn-top"><span class="conn-dot ' + (downloaded ? (loaded ? "ok" : "warn") : "off") + '"></span>' +
-      '<span class="conn-name">' + escapeHtml(meta.label) + '</span>' +
-      '<span class="conn-state ' + (downloaded ? "ok" : "off") + '">' + (downloaded ? (loaded ? "● লোড হয়েছে" : "● Downloaded") : "● Not downloaded") + '</span>' +
-      '<span class="conn-chip">' + Math.round(meta.bytes / 1048576) + ' MB · RAM ≈ ' + meta.ramMb + ' MB</span></div>' +
-      (tooBig ? '<div class="muted" style="margin-top:4px">⚠ এই মডেলের জন্য ফোনে প্রায় ' + (meta.minRamMb / 1024).toFixed(1) + ' GB RAM দরকার</div>' : "") +
-      '<div class="conn-controls"><button class="secondary-btn small" data-native-download="' + escapeHtml(meta.file) + '">' +
-      (downloaded ? "Re-download" : "Download") + '</button>' +
-      (downloaded ? '<button class="secondary-btn small" data-native-use="' + escapeHtml(meta.file) + '">Use</button>' : "") +
-      (downloaded ? '<button class="secondary-btn small conn-remove" data-native-delete="' + escapeHtml(meta.file) + '">Delete</button>' : "") +
+      '<div class="model-card-top">' +
+        '<div class="model-avatar">🧠</div>' +
+        '<div class="model-card-body">' +
+          '<div class="model-card-name">' + escapeHtml(nativeFileLabel(file)) + '</div>' +
+          '<div class="model-card-org">' + escapeHtml(nativeModelOrg(file)) + '</div>' +
+          '<div class="model-card-meta">' + fmtBytes(meta.bytes) + ' · RAM ≈ ' + fmtNum(meta.ramMb) + ' MB</div>' +
+          '<div class="model-chips">' + chips + '</div>' +
+        '</div>' +
+        '<div class="model-card-actions">' + actions + '</div>' +
+      '</div>' +
+      '<div class="model-progress">' +
+        '<div class="model-progress-bar"><span></span></div>' +
+        '<div class="model-progress-row"><span class="model-progress-text">ডাউনলোড শুরু হচ্ছে…</span><span class="model-progress-pct"></span></div>' +
       '</div>';
     box.appendChild(row);
-  });
-  const extra = Object.keys(NATIVE_MODELS).filter((f) => !nativeCatalogFor(f));
-  extra.forEach((file) => {
-    const row = document.createElement("div");
-    row.className = "conn-row";
-    row.innerHTML = '<div class="conn-top"><span class="conn-dot ok"></span><span class="conn-name">' + escapeHtml(nativeModelLabel(file)) +
-      '</span><span class="conn-state ok">● Downloaded</span></div>' +
-      '<div class="conn-controls"><button class="secondary-btn small" data-native-use="' + escapeHtml(file) + '">Use</button>' +
-      '<button class="secondary-btn small conn-remove" data-native-delete="' + escapeHtml(file) + '">Delete</button></div>';
-    box.appendChild(row);
-  });
+  };
+  if (downloaded.length) section("Downloaded");
+  downloaded.forEach(card);
+  if (extras.length) {
+    if (!downloaded.length) section("Downloaded");
+    extras.forEach((file) => card({ file, bytes: NATIVE_MODELS[file].bytes || 0, ramMb: Math.round((NATIVE_MODELS[file].bytes || 0) / 1048576), minRamMb: 0, quant: "", repo: "" }));
+  }
+  section(query ? "Search results" : "Available");
+  if (!available.length) {
+    const empty = document.createElement("div");
+    empty.className = "muted";
+    empty.textContent = query ? "কোনো মডেল পাওয়া যায়নি।" : "সব মডেল ডাউনলোড করা আছে।";
+    box.appendChild(empty);
+  }
+  available.forEach(card);
   box.querySelectorAll("[data-native-download]").forEach((btn) => {
     btn.addEventListener("click", () => downloadNativeModel(btn.dataset.nativeDownload));
+  });
+  box.querySelectorAll("[data-native-cancel]").forEach((btn) => {
+    btn.addEventListener("click", () => cancelNativeDownload(btn.dataset.nativeCancel));
   });
   box.querySelectorAll("[data-native-use]").forEach((btn) => {
     btn.addEventListener("click", () => useNativeModel(btn.dataset.nativeUse));
@@ -2406,25 +2453,69 @@ async function downloadNativeModel(file) {
   if (_nativeHubBusy) { alert("একটি ডাউনলোড চলছে — শেষ হওয়া পর্যন্ত অপেক্ষা করুন।"); return; }
   _nativeHubBusy = true;
   _nativeDownloadName = file;
-  nativeProgress(0, "মডেল ডাউনলোড হচ্ছে… (" + Math.round(meta.bytes / 1048576) + " MB) — Wi-Fi ব্যবহার করুন। স্ক্রিন খোলা রাখুন।");
+  renderNativeHub();
+  nativeProgress(0, "মডেল ডাউনলোড হচ্ছে… (" + Math.round(meta.bytes / 1048576) + " MB) — Wi-Fi ব্যবহার করুন। অ্যাপ ছেড়ে গেলেও ডাউনলোড চলবে।");
   let listener = null;
+  const cardFor = () => document.querySelector('[data-model="' + (window.CSS && CSS.escape ? CSS.escape(file) : file) + '"]');
   try {
     listener = await plugin.addListener("downloadProgress", (ev) => {
       if (!ev || ev.name !== file) return;
       const received = Number(ev.received) || 0;
       const total = Number(ev.total) || meta.bytes;
-      const text = ev.text || ("ডাউনলোড " + fmtBytes(received) + " / " + fmtBytes(total));
-      nativeProgress(total ? received / total : 0, text);
+      const ratio = total ? Math.min(1, received / total) : 0;
+      const text = ev.text || (fmtBytes(received) + " / " + fmtBytes(total));
+      nativeProgress(ratio, text);
+      const card = cardFor();
+      if (card) {
+        const bar = card.querySelector(".model-progress-bar > span");
+        const pct = card.querySelector(".model-progress-pct");
+        const label = card.querySelector(".model-progress-text");
+        if (bar) bar.style.width = Math.round(ratio * 100) + "%";
+        if (pct) pct.textContent = Math.round(ratio * 100) + "%";
+        if (label && !ev.text) label.textContent = fmtBytes(received) + " / " + fmtBytes(total);
+        else if (label && ev.text) label.textContent = ev.text;
+      }
     });
     await plugin.downloadModel({ url: meta.url, name: file });
     nativeProgress(1, "✓ ডাউনলোড সম্পন্ন — এখন \"Use\" চাপুন বা Chat-এ Offline AI বেছে নিন।");
     await refreshNativeModels();
   } catch (e) {
-    nativeProgress(0, "ডাউনলোড ব্যর্থ: " + ((e && e.message) || e));
+    const msg = String((e && e.message) || e);
+    nativeProgress(0, /cancelled/i.test(msg) ? "ডাউনলোড বাতিল হয়েছে — আগের অংশ রেখে দেওয়া হয়েছে, আবার চালু করলে সেখান থেকেই শুরু হবে।" : "ডাউনলোড ব্যর্থ: " + msg);
   } finally {
     if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
     _nativeHubBusy = false;
     _nativeDownloadName = "";
+    renderNativeHub();
+  }
+}
+async function cancelNativeDownload(file) {
+  const plugin = nativeLlamaPlugin();
+  if (!plugin) return;
+  try { await plugin.cancelDownload({ name: file }); } catch (e) {}
+  nativeProgress(0, "ডাউনলোড বাতিল হচ্ছে…");
+}
+// Pick a .gguf file from the phone (Downloads, SD card, USB…) and copy it into
+// the app's private model folder. Useful for models the built-in catalog lacks.
+async function importNativeModel() {
+  const plugin = nativeLlamaPlugin();
+  if (!plugin || typeof plugin.importModel !== "function") return;
+  let listener = null;
+  try {
+    listener = await plugin.addListener("importProgress", (ev) => {
+      if (!ev) return;
+      const received = Number(ev.received) || 0;
+      const total = Number(ev.total) || 0;
+      nativeProgress(total ? received / total : 0, ev.text || ("কপি হচ্ছে… " + fmtBytes(received) + (total ? " / " + fmtBytes(total) : "")));
+    });
+    const res = await plugin.importModel();
+    nativeProgress(1, "✓ " + ((res && res.name) || "মডেল") + " ইমপোর্ট হয়েছে — Use চাপুন।");
+    await refreshNativeModels();
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    nativeProgress(0, /cancel/i.test(msg) ? "ইমপোর্ট বাতিল হয়েছে।" : "ইমপোর্ট ব্যর্থ: " + msg);
+  } finally {
+    if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
   }
 }
 async function useNativeModel(file) {
@@ -2448,8 +2539,7 @@ async function useNativeModel(file) {
     nativeProgress(0, "মডেল লোড ব্যর্থ: " + ((e && e.message) || e));
   }
 }
-async function deleteNativeModel(file) {
-  const plugin = nativeLlamaPlugin();
+async function deleteNativeModel(file) {  const plugin = nativeLlamaPlugin();
   if (!plugin) return;
   if (!confirm("এই মডেলটি ফোন থেকে মুছে ফেলবেন? আবার ডাউনলোড না করা পর্যন্ত offline চ্যাট কাজ করবে না।")) return;
   try {
@@ -2461,9 +2551,25 @@ async function deleteNativeModel(file) {
     nativeProgress(0, "মুছে ফেলা যায়নি: " + ((e && e.message) || e));
   }
 }
-function buildNativePrompt(messages, file) {
-  const family = nativeFamilyFor(file);
+async function buildNativePrompt(messages, file) {
   const text = (m) => (typeof m.content === "string" ? m.content : openAIContentText(m.content));
+  // Prefer the template stored inside the GGUF itself: it is what the model was
+  // trained with, so ChatML-only assumptions no longer produce gibberish for
+  // Gemma, MiniCPM, Nemotron and other families.
+  const plugin = nativeLlamaPlugin();
+  if (plugin && typeof plugin.chatTemplate === "function" && _nativeLoadedModel === file) {
+    try {
+      const encoded = messages.map((m) => {
+        const role = m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user");
+        return role + "\x1f" + text(m);
+      }).join("\x1e");
+      const res = await plugin.chatTemplate({ messages: encoded, addAssistant: true });
+      if (res && res.prompt) return res.prompt;
+    } catch (e) {
+      // No usable template metadata: fall back to the built-in formats below.
+    }
+  }
+  const family = nativeFamilyFor(file);
   let out = "";
   if (family === "llama3") {
     // Llama 3.x templates start with the BOS token; without it the model is
@@ -2484,9 +2590,13 @@ function buildNativePrompt(messages, file) {
   return out;
 }
 function nativeStopStrings(file) {
-  return nativeFamilyFor(file) === "llama3"
-    ? ["<|eot_id|>", "<|start_header_id|>", "<|end_of_text|>", "<|endoftext|>"]
-    : ["<|im_end|>", "<|im_start|>", "<|endoftext|>", "<|end_of_text|>"];
+  // Common chat markers across families. The model's own end-of-generation
+  // token is handled inside llama.cpp as well, so this only trims leftovers.
+  return [
+    "<|im_end|>", "<|im_start|>", "<|eot_id|>", "<|start_header_id|>",
+    "<|end_of_text|>", "<|endoftext|>", "<|end_of_turn|>", "<end_of_turn>",
+    "<eos>", "</s>",
+  ];
 }
 // Split a growing token buffer into "safe to show" text plus a tail that might
 // still turn into a stop marker. Keeps answers free of template leftovers.
@@ -2529,13 +2639,22 @@ async function nativeChat(apiMessages, opts, onChunk) {
   if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
   if (onChunk) onChunk(""); // paints the bubble immediately
   await ensureNativeLoaded(file);
-  const prompt = buildNativePrompt(apiMessages, file);
+  const prompt = await buildNativePrompt(apiMessages, file);
   const stops = nativeStopStrings(file);
   const maxOut = opts.max_tokens > 0 ? opts.max_tokens : 512;
   let buffer = "";
   let acc = "";
   let stopRequested = false;
   let listener = null;
+  let lastTokenAt = Date.now();
+  let stalled = false;
+  // A model that never emits a token must not hang the chat for hours.
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastTokenAt < 90000) return;
+    stalled = true;
+    stopRequested = true;
+    try { plugin.stopGeneration(); } catch (e) {}
+  }, 5000);
   const emit = (text, done) => {
     if (!text) return;
     acc += text;
@@ -2553,6 +2672,7 @@ async function nativeChat(apiMessages, opts, onChunk) {
   try {
     listener = await plugin.addListener("token", (ev) => {
       if (!ev || !ev.text) return;
+      lastTokenAt = Date.now();
       buffer += ev.text;
       const part = nativeSafeSlice(buffer, stops);
       if (part.done) {
@@ -2591,9 +2711,11 @@ async function nativeChat(apiMessages, opts, onChunk) {
     if (onChunk) onChunk(clean);
     return clean;
   } finally {
+    clearInterval(watchdog);
     if (signal) signal.removeEventListener("abort", onAbort);
     if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
     if (stopRequested) { try { await plugin.stopGeneration(); } catch (e) {} }
+    if (stalled && onChunk) onChunk("\n\n_⏱ মডেল ৯০ সেকেন্ড ধরে সাড়া দেয়নি — থামানো হয়েছে। ছোট মডেল বা কম RAM-এর মডেল চেষ্টা করুন।_");
   }
 }
 async function nativeSelfTest() {
@@ -2611,7 +2733,7 @@ async function nativeSelfTest() {
   try {
     listener = await plugin.addListener("token", (ev) => { if (ev && ev.text) got += ev.text; });
     const res = await plugin.generate({
-      prompt: buildNativePrompt([{ role: "user", content: "Reply with one short friendly sentence in Bengali. Do not explain." }], _nativeLoadedModel),
+      prompt: await buildNativePrompt([{ role: "user", content: "Reply with one short friendly sentence in Bengali. Do not explain." }], _nativeLoadedModel),
       maxTokens: 40,
       temperature: 0.4,
     });
@@ -2719,10 +2841,6 @@ async function sendMessage() {
   if (!state._profileId) state._profileId = await getProfileId();
   const providers = allProviders();
   const provider = providers[state.provider];
-  if (state.provider === "puter" && !state.user) {
-    alert("Sign in with Puter first, or switch to a free provider.");
-    return;
-  }
   // Keyed providers: if the user already pasted a key into the visible field,
   // save it now (pressing Send should not silently do nothing). If there is
   // still no key, stop before adding a user/error turn to the chat.
@@ -2758,7 +2876,7 @@ async function sendMessage() {
     return;
   }
   if (state.pendingAttachment && (state.pendingAttachment.type || "").startsWith("image/") && modelSupportsImages(provider, currentModel()) === false) {
-    alert(friendlyModelName(provider, currentModel()) + " মডেলটি ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Puter / Google Gemini / OpenAI-এর ভিশন মডেল বেছে নিন।");
+    alert(friendlyModelName(provider, currentModel()) + " মডেলটি ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Google Gemini / OpenAI-এর ভিশন মডেল বেছে নিন।");
     return;
   }
 
@@ -2768,11 +2886,7 @@ async function sendMessage() {
   if (state.pendingAttachment) {
     const file = state.pendingAttachment;
     try {
-      if (state.provider === "puter") {
-        const puterFile = await puter.fs.write(`attach_${Date.now()}.${file.name.split(".").pop()}`, file);
-        userMsg.content = [{ type: "file", puter_path: puterFile.path }, { type: "text", text: text || "Describe this file." }];
-        userMsg._attachmentPath = puterFile.path;
-      } else if (file.type.startsWith("image/")) {
+      if (file.type.startsWith("image/")) {
         const dataUrl = await prepareImageAttachment(file);
         userMsg.content = [{ type: "text", text: text || "Describe this image." }, { type: "image_url", image_url: { url: dataUrl } }];
       } else {
@@ -2863,22 +2977,7 @@ async function sendMessage() {
     let responseModel = model;
     let fallbackNotice = "";
 
-    if (state.provider === "puter") {
-      const response = await puter.ai.chat(apiMessages, { model, stream: state.settings.streaming, signal: state.abortController.signal, temperature: state.settings.temperature, ...(state.settings.maxTokens > 0 ? { max_tokens: state.settings.maxTokens } : {}) });
-      if (state.settings.streaming) {
-        for await (const part of response) {
-          if (part.type === "error") { accumulated += "\n\n[Error: " + (part.message || "unknown") + "]"; contentDiv.innerHTML = renderMarkdown(accumulated); break; }
-          if (part.type === "text" || part.text) { accumulated += part.text || ""; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); }
-          if (part.usage) pendingUsage = normalizeOpenAIUsage(part.usage);
-          if (part.image) { const img = document.createElement("img"); img.src = part.image.image_url?.url || part.image.url; contentDiv.appendChild(img); }
-        }
-      } else {
-        if (response && (response.usage || response.message?.usage)) pendingUsage = normalizeOpenAIUsage(response.usage || response.message.usage);
-        const msg = response?.message || response;
-        accumulated = typeof msg.content === "string" ? msg.content : (Array.isArray(msg.content) ? msg.content.map((c) => c.text || "").join("") : String(msg));
-        contentDiv.innerHTML = renderMarkdown(accumulated);
-      }
-    } else if (provider.type === "native") {
+    if (provider.type === "native") {
       if (state.settings.streaming) await nativeChat(apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
       else accumulated = await nativeChat(apiMessages, { ...opts, stream: false }, null);
       if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
@@ -3026,13 +3125,7 @@ function renderConnectionList() {
     const st = modelSyncStateFor(id);
     const chip = (txt) => `<span class="conn-chip">${escapeHtml(txt)}</span>`;
     if (!p.needsKey) {
-      if (id === "puter") {
-        statusHtml = state.user
-          ? `<span class="conn-dot ok" title="Puter sign-in active"></span><span class="conn-name">${escapeHtml(p.label)}</span><span class="conn-state ok">● Connected</span>`
-          : `<span class="conn-dot warn" title="Puter needs sign-in"></span><span class="conn-name">${escapeHtml(p.label)}</span><span class="conn-state warn">● Sign-in needed</span>`;
-      } else {
-        statusHtml = `<span class="conn-dot ok"></span><span class="conn-name">${escapeHtml(p.label)}</span><span class="conn-state ok">● Connected</span>`;
-      }
+      statusHtml = `<span class="conn-dot ok"></span><span class="conn-name">${escapeHtml(p.label)}</span><span class="conn-state ok">● Connected</span>`;
       keyHtml = `<span class="muted">API key লাগে না</span>`;
     } else if (!key) {
       statusHtml = `<span class="conn-dot off"></span><span class="conn-name">${escapeHtml(p.label)}</span><span class="conn-state off">● Key needed</span>`;
@@ -3186,11 +3279,7 @@ function wireEvents() {
 
   // (PIN lock removed — history is scoped per browser + API key)
 
-  $("#signInBtn").addEventListener("click", async () => {
-    try { await puter.auth.signIn({ attempt_temp_user_creation: true }); await refreshAuth(); }
-    catch (e) { console.error(e); alert("Sign in failed: " + (e?.message || e)); }
-  });
-  $("#signOutBtn").addEventListener("click", async () => { await puter.auth.signOut(); await refreshAuth(); });
+  // Accounts removed: no sign-in / sign-out buttons.
 
   $("#closeSettingsBtn").addEventListener("click", () => { $("#settingsModal").style.display = "none"; });
   $("#saveSettingsBtn").addEventListener("click", () => { saveSettings(); $("#settingsModal").style.display = "none"; });
@@ -3303,6 +3392,10 @@ function wireEvents() {
   if (nativeTestBtn) nativeTestBtn.addEventListener("click", () => nativeSelfTest());
   const nativeRefreshBtn = $("#nativeRefreshBtn");
   if (nativeRefreshBtn) nativeRefreshBtn.addEventListener("click", () => refreshNativeHub());
+  const nativeSearch = $("#nativeSearch");
+  if (nativeSearch) nativeSearch.addEventListener("input", () => renderNativeHub());
+  const nativeImportBtn = $("#nativeImportBtn");
+  if (nativeImportBtn) nativeImportBtn.addEventListener("click", () => importNativeModel());
   const cpLoadModelsBtn = $("#cpLoadModelsBtn");
   if (cpLoadModelsBtn) cpLoadModelsBtn.addEventListener("click", loadCustomModels);
   const cpTestBtn = $("#cpTestBtn");
@@ -3375,14 +3468,14 @@ function wireEvents() {
     if (!file) return;
     const isImage = (file.type || "").startsWith("image/");
     const isText = (file.type || "").startsWith("text/") || /\.(txt|md|markdown|json|csv|tsv|js|mjs|ts|jsx|tsx|html|css|xml|yml|yaml|log|py|java|c|cpp|h|cs|go|rs|php|rb|sh|ps1|ini|conf|env)$/i.test(file.name || "");
-    if (!isImage && !isText && state.provider !== "puter") {
-      alert("This provider can only read images and text-based files. Switch to Puter to upload PDFs or Office documents.");
+    if (!isImage && !isText) {
+      alert("This provider can only read images and text-based files.");
       e.target.value = "";
       return;
     }
     const provider = allProviders()[state.provider];
     if (isImage && providerSupportsImages(provider) === false) {
-      alert(provider.label + " ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Puter / Google Gemini / OpenAI বেছে নিন।");
+      alert(provider.label + " ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Google Gemini / OpenAI বেছে নিন।");
       e.target.value = "";
       return;
     }

@@ -1,13 +1,16 @@
 {
-  "version": "1.1.32",
+  "version": "1.1.33",
   "channel": "Stable",
   "date": "2026-12-06",
   "released": "06 Dec 2026",
-  "note": "Stable release v1.1.32 — মডেল তালিকা এখন Hugging Face থেকে লাইভ আসে, সাথে Tauri 2 desktop app।",
+  "note": "Stable release v1.1.33 — নতুন model hub (ডাউনলোড %, Cancel, Import), background ডাউনলোড, মডেলের নিজের chat template, Voice output ঠিক, Puter সরানো হয়েছে।",
   "notes": [
-    "🤗 মডেল তালিকা এখন Hugging Face থেকে লাইভ লোড হয় — মোবাইল অ্যাপে শুধু LlamaPal organisation-এর GGUF মডেল দেখায় (নতুন মডেল এলে অ্যাপ আপডেট ছাড়াই দেখা যাবে)।",
-    "💻 PC-তে Settings → Offline AI-এ Hugging Face-এর জনপ্রিয় GGUF মডেলের তালিকা (llama.cpp / LM Studio / Ollama-র জন্য)।",
-    "🖥️ নতুন Tauri 2 desktop app scaffold — Windows, Linux ও macOS-এ একই অ্যাপ (desktop/ ফোল্ডারে)।",
-    "🛠️ Service worker cache: tanzir-ai-v36 — পুরোনো bundle এড়াতে Reload করুন।"
+    "🧠 নতুন Model Hub: LlamaPal-এর GGUF মডেল কার্ড আকারে (নাম, org, সাইজ, RAM, Chat/Fast চিপ), storage bar, সার্চ ও Import model।",
+    "⬇️ ডাউনলোড এখন রিজিউমযোগ্য: Cancel করলে বা সংযোগ কাটলে আগের অংশ থাকে; আবার চালু করলে সেখান থেকেই শুরু হয়, ৪ বার অটো-রিট্রাই।",
+    "📲 ডাউনলোড চলাকালীন foreground service চলে — অ্যাপ থেকে বেরিয়ে গেলেও ডাউনলোড চলতে থাকে।",
+    "🗣 মডেলের নিজের chat template (GGUF metadata) ব্যবহার হয় — MiniCPM/Gemma/Nemotron-এর এলোমেলো উত্তরের মূল কারণ ঠিক হয়েছে।",
+    "🔊 Android অ্যাপেও Voice output কাজ করে (ফোনের নিজের Text-to-speech engine), আর ৯০ সেকেন্ড নীরব থাকলে generation থামে।",
+    "🧹 Puter সম্পূর্ণ সরানো হয়েছে — provider, sign-in ও script আর নেই।",
+    "🛠️ Service worker cache: tanzir-ai-v37 — পুরোনো bundle এড়াতে Reload করুন।"
   ]
 }

@@ -7,7 +7,7 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.32-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Version](https://img.shields.io/badge/version-1.1.33-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-06_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.32` |
+| **Current stable version** | `1.1.33` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v36` |
+| **Service worker cache** | `tanzir-ai-v37` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -393,7 +393,20 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.32 — current stable · 06 Dec 2026</b></summary>
+<summary><b>v1.1.33 — current stable · 06 Dec 2026</b></summary>
+
+- 🧠 **নতুন Model Hub** — LlamaPal-এর মডেল কার্ড (নাম, সাইজ, RAM, চিপ), storage bar, সার্চ, Download % ও Cancel, Import model।
+- ⬇️ **রিজিউমযোগ্য ডাউনলোড** — Cancel/সংযোগ কাটলে আগের অংশ থাকে, আবার চালু করলে সেখান থেকেই শুরু; ৪ বার অটো-রিট্রাই।
+- 📲 **Background ডাউনলোড** — foreground service, অ্যাপ ছেড়ে গেলেও ডাউনলোড চলে।
+- 🗣 **মডেলের নিজের chat template** ব্যবহার হয় (GGUF metadata) — MiniCPM/Gemma/Nemotron-এর এলোমেলো উত্তর ঠিক হয়েছে।
+- 🔊 **Android অ্যাপে Voice output** — ফোনের Text-to-speech engine, ভাষা/voice/speed/pitch সহ; ৯০ সেকেন্ড নীরব থাকলে থেমে যায়।
+- 🧹 **Puter সরানো হয়েছে**।
+- 🛠️ Service worker cache bumped to **tanzir-ai-v37**.
+
+</details>
+
+<details>
+<summary><b>v1.1.32 — 06 Dec 2026</b></summary>
 
 - 🤗 **মডেল তালিকা Hugging Face থেকে লাইভ** — মোবাইলে শুধু LlamaPal organisation-এর GGUF চ্যাট মডেল, সাইজসহ; ৬ ঘণ্টা ক্যাশ থাকে, নতুন মডেল এলে অ্যাপ আপডেট ছাড়াই দেখা যায়।
 - 💻 **PC-তে** Hugging Face-এর জনপ্রিয় GGUF মডেলের তালিকা (llama.cpp / LM Studio / Ollama-র জন্য লিংকসহ)।

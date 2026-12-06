@@ -1585,6 +1585,37 @@ input[type="range"]::-moz-range-thumb {
 .conn-controls { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .conn-input { flex: 1; min-width: 160px; height: 30px; }
 .conn-controls .icon-btn { width: 30px; height: 30px; }
+/* Native model hub: storage bar, search and model cards (LlamaPal-style). */
+.conn-storage { margin: 0 0 8px; }
+.conn-storage-bar { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.conn-storage-bar > span { display: block; height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #f97316, #ec4899); transition: width 0.3s ease; }
+.conn-storage-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; font-size: 11.5px; }
+.link-btn { background: none; border: none; color: #38bdf8; cursor: pointer; padding: 0; font: inherit; }
+.link-btn:hover { text-decoration: underline; }
+.conn-search { width: 100%; margin-bottom: 8px; }
+.model-card { padding: 10px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255, 255, 255, 0.025); }
+.model-card.current { border-color: rgba(34, 211, 238, 0.4); background: rgba(34, 211, 238, 0.06); }
+.model-card-top { display: flex; align-items: flex-start; gap: 10px; }
+.model-avatar { width: 38px; height: 38px; border-radius: 10px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; font-size: 18px; background: linear-gradient(135deg, rgba(249, 115, 22, 0.25), rgba(236, 72, 153, 0.25)); border: 1px solid var(--line); }
+.model-card-body { flex: 1; min-width: 0; }
+.model-card-name { font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-card-org { font-size: 11px; color: var(--text-soft); }
+.model-card-meta { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+.model-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+.model-chip { font-size: 9.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: #cbd5e1; }
+.model-chip.hot { color: #fda4af; border-color: rgba(244, 114, 182, 0.4); }
+.model-chip.ok { color: #86efac; border-color: rgba(74, 222, 128, 0.35); }
+.model-card-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.model-btn { font-size: 11.5px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--text); cursor: pointer; white-space: nowrap; }
+.model-btn.primary { background: linear-gradient(90deg, #f97316, #ec4899); border: none; color: #fff; font-weight: 700; }
+.model-btn.cancel { background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.4); color: #fca5a5; }
+.model-btn:disabled { opacity: 0.45; cursor: default; }
+.model-progress { margin-top: 8px; display: none; }
+.model-card.downloading .model-progress { display: block; }
+.model-progress-bar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.model-progress-bar > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #f97316, #ec4899); }
+.model-progress-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 10.5px; color: #94a3b8; }
+.model-section-title { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-soft); margin: 6px 2px 2px; }
 
 /* Token stats (AI options) */
 .stats-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin-bottom: 10px; }

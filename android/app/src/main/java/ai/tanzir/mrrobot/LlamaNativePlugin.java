@@ -1,14 +1,22 @@
 package ai.tanzir.mrrobot;
 
+import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
+import android.provider.OpenableColumns;
+
+import androidx.activity.result.ActivityResult;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
@@ -53,6 +61,7 @@ public class LlamaNativePlugin extends Plugin {
                                                 float temperature, float topP, int topK,
                                                 float repeatPenalty, int seed, TokenSink sink);
     private static native String nativeModelInfo(long handle);
+    private static native String nativeChatTemplate(long handle, String messages, boolean addAssistant);
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static final Map<String, AtomicBoolean> DOWNLOAD_CANCEL = new ConcurrentHashMap<>();
@@ -96,6 +105,13 @@ public class LlamaNativePlugin extends Plugin {
         ret.put("sdk", Build.VERSION.SDK_INT);
         ret.put("loadedModel", loadedModel);
         ret.put("dir", modelsDir().getAbsolutePath());
+        long modelsBytes = 0;
+        File[] files = modelsDir().listFiles();
+        if (files != null) {
+            for (File f : files) if (f.isFile()) modelsBytes += f.length();
+        }
+        ret.put("modelsBytes", modelsBytes);
+        ret.put("freeBytes", modelsDir().getUsableSpace());
         call.resolve(ret);
     }
 
@@ -139,39 +155,78 @@ public class LlamaNativePlugin extends Plugin {
         WORKER.execute(() -> {
             File target = new File(modelsDir(), name);
             File part = new File(modelsDir(), name + ".part");
-            HttpURLConnection conn = null;
+            final int maxAttempts = 4;
+            Exception lastError = null;
+            ModelDownloadService.start(getContext(), "Mr.Robot", "Downloading " + name);
             try {
-                notifyProgress(name, 0, 0, "মডেল ডাউনলোড শুরু হচ্ছে…");
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(20000);
-                conn.setReadTimeout(60000);
-                conn.setRequestProperty("User-Agent", "MrRobotAndroid");
-                conn.connect();
-                int status = conn.getResponseCode();
-                if (status < 200 || status >= 300) {
-                    throw new IllegalStateException("Download failed: HTTP " + status);
-                }
-                long total = conn.getContentLengthLong();
-                long done = 0;
-                long lastReport = 0;
-                byte[] buf = new byte[128 * 1024];
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream out = new FileOutputStream(part)) {
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        if (cancel.get()) throw new IllegalStateException("cancelled");
-                        out.write(buf, 0, n);
-                        done += n;
-                        long now = System.currentTimeMillis();
-                        if (now - lastReport > 250) {
-                            lastReport = now;
-                            notifyProgress(name, done, total, null);
+                notifyProgress(name, part.exists() ? part.length() : 0, 0,
+                    part.exists() && part.length() > 0 ? "আগের ডাউনলোড থেকে রিজিউম হচ্ছে…" : "মডেল ডাউনলোড শুরু হচ্ছে…");
+                for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                    if (cancel.get()) throw new IllegalStateException("cancelled");
+                    HttpURLConnection conn = null;
+                    try {
+                        long have = part.exists() ? part.length() : 0;
+                        conn = (HttpURLConnection) new URL(url).openConnection();
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setConnectTimeout(20000);
+                        conn.setReadTimeout(60000);
+                        conn.setRequestProperty("User-Agent", "MrRobotAndroid");
+                        if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
+                        conn.connect();
+                        int status = conn.getResponseCode();
+                        if (status == 416 && have > 0) {
+                            // The whole file is already on disk.
+                            lastError = null;
+                            break;
                         }
+                        if (status != 200 && status != 206) {
+                            throw new IllegalStateException("Download failed: HTTP " + status);
+                        }
+                        boolean resumed = status == 206;
+                        if (!resumed && have > 0) {
+                            // Server ignored Range: start over.
+                            have = 0;
+                            //noinspection ResultOfMethodCallIgnored
+                            part.delete();
+                        }
+                        long contentLength = conn.getContentLengthLong();
+                        long total = contentLength > 0 ? have + contentLength : 0;
+                        long done = have;
+                        long lastReport = 0;
+                        byte[] buf = new byte[128 * 1024];
+                        try (InputStream in = conn.getInputStream();
+                             FileOutputStream out = new FileOutputStream(part, true)) {
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                if (cancel.get()) throw new IllegalStateException("cancelled");
+                                out.write(buf, 0, n);
+                                done += n;
+                                long now = System.currentTimeMillis();
+                                if (now - lastReport > 250) {
+                                    lastReport = now;
+                                    notifyProgress(name, done, total, null);
+                                }
+                            }
+                            out.flush();
+                            out.getFD().sync();
+                        }
+                        if (total > 0 && part.length() < total) {
+                            throw new IllegalStateException("সংযোগ বিচ্ছিন্ন হয়েছে");
+                        }
+                        lastError = null;
+                        break;
+                    } catch (Exception e) {
+                        lastError = e;
+                        if (cancel.get()) throw e;
+                        notifyProgress(name, part.exists() ? part.length() : 0, 0,
+                            "সংযোগ সমস্যা — রিট্রাই " + attempt + "/" + maxAttempts + "…");
+                        try { Thread.sleep(1500L * attempt); }
+                        catch (InterruptedException ie) { throw new IllegalStateException("cancelled"); }
+                    } finally {
+                        if (conn != null) conn.disconnect();
                     }
-                    out.flush();
-                    out.getFD().sync();
                 }
+                if (lastError != null) throw lastError;
                 if (part.length() < 1024) throw new IllegalStateException("Downloaded file is empty");
                 // GGUF files always start with the magic bytes "GGUF". Anything else
                 // is an error page or a partial file, and would crash the loader.
@@ -195,8 +250,8 @@ public class LlamaNativePlugin extends Plugin {
                 ret.put("path", target.getAbsolutePath());
                 call.resolve(ret);
             } catch (Exception e) {
-                //noinspection ResultOfMethodCallIgnored
-                part.delete();
+                // Keep the .part file: the next attempt resumes from it instead
+                // of downloading several GB again.
                 String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 if (cancel.get()) {
                     notifyProgress(name, 0, 0, "ডাউনলোড বাতিল হয়েছে");
@@ -207,7 +262,7 @@ public class LlamaNativePlugin extends Plugin {
                 }
             } finally {
                 DOWNLOAD_CANCEL.remove(name);
-                if (conn != null) conn.disconnect();
+                ModelDownloadService.stop(getContext());
             }
         });
     }
@@ -220,6 +275,12 @@ public class LlamaNativePlugin extends Plugin {
         ev.put("ratio", total > 0 ? Math.min(1.0, (double) received / (double) total) : 0.0);
         if (text != null) ev.put("text", text);
         notifyListeners("downloadProgress", ev);
+        try {
+            int percent = total > 0 ? (int) Math.min(100, (received * 100) / total) : 0;
+            String label = text != null ? text : (percent + "% · " + (received / (1024 * 1024)) + " MB");
+            ModelDownloadService.update(getContext(), "Mr.Robot", label, percent);
+        } catch (Exception ignored) {
+        }
     }
 
     @PluginMethod
@@ -259,7 +320,7 @@ public class LlamaNativePlugin extends Plugin {
         final int nCtx = Math.max(256, Math.min(8192, ctxOpt == null ? 2048 : ctxOpt));
         Integer threadsOpt = call.getInt("nThreads", 0);
         final int nThreads = (threadsOpt == null || threadsOpt <= 0)
-            ? Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 1))
+            ? Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 1))
             : Math.max(1, Math.min(8, threadsOpt));
         Integer batchOpt = call.getInt("nBatch", 256);
         final int nBatch = Math.max(32, Math.min(1024, batchOpt == null ? 256 : batchOpt));
@@ -291,8 +352,115 @@ public class LlamaNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void unloadModel(PluginCall call) {
+    public void chatTemplate(final PluginCall call) {
+        final String messages = call.getString("messages", "");
+        Boolean addAssistantOpt = call.getBoolean("addAssistant", true);
+        final boolean addAssistant = addAssistantOpt == null || addAssistantOpt;
         WORKER.execute(() -> {
+            long handle = modelHandle;
+            if (handle == 0L) {
+                call.reject("No model loaded");
+                return;
+            }
+            String prompt = nativeChatTemplate(handle, messages, addAssistant);
+            if (prompt == null || prompt.isEmpty()) {
+                call.reject("This model has no supported chat template");
+                return;
+            }
+            JSObject ret = new JSObject();
+            ret.put("prompt", prompt);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void importModel(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(call, intent, "importModelResult");
+    }
+
+    @ActivityCallback
+    private void importModelResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            call.reject("Import cancelled");
+            return;
+        }
+        final Uri uri = data.getData();
+        call.setKeepAlive(true);
+        WORKER.execute(() -> {
+            String displayName = null;
+            long size = -1;
+            try (Cursor c = getContext().getContentResolver().query(uri, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) {
+                    int nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    int sizeIdx = c.getColumnIndex(OpenableColumns.SIZE);
+                    if (nameIdx >= 0) displayName = c.getString(nameIdx);
+                    if (sizeIdx >= 0 && !c.isNull(sizeIdx)) size = c.getLong(sizeIdx);
+                }
+            } catch (Exception ignored) {
+            }
+            String name = safeName(displayName == null ? "imported.gguf" : displayName);
+            if (name.isEmpty()) name = "imported.gguf";
+            if (!name.toLowerCase().endsWith(".gguf")) name = name + ".gguf";
+            File target = new File(modelsDir(), name);
+            File part = new File(modelsDir(), name + ".part");
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(part)) {
+                if (in == null) throw new IllegalStateException("Could not open the selected file");
+                byte[] buf = new byte[256 * 1024];
+                long done = 0;
+                long last = 0;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    done += n;
+                    long now = System.currentTimeMillis();
+                    if (now - last > 250) {
+                        last = now;
+                        JSObject ev = new JSObject();
+                        ev.put("received", done);
+                        ev.put("total", size);
+                        notifyListeners("importProgress", ev);
+                    }
+                }
+                out.flush();
+                out.getFD().sync();
+            } catch (Exception e) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                call.reject("Import failed: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+                return;
+            }
+            try {
+                byte[] magic = new byte[4];
+                try (InputStream check = new java.io.FileInputStream(part)) {
+                    if (check.read(magic) != 4
+                        || magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
+                        throw new IllegalStateException("This file is not a GGUF model");
+                    }
+                }
+                if (target.exists() && !target.delete()) {
+                    throw new IllegalStateException("Could not replace the old model file");
+                }
+                if (!part.renameTo(target)) throw new IllegalStateException("Could not save the model file");
+                JSObject ret = new JSObject();
+                ret.put("name", name);
+                ret.put("bytes", target.length());
+                call.resolve(ret);
+            } catch (Exception e) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+                call.reject("Import failed: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        });
+    }
+
+    @PluginMethod
+    public void unloadModel(PluginCall call) {        WORKER.execute(() -> {
             unloadNow();
             call.resolve();
         });

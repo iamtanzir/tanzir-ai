@@ -4,7 +4,29 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.32 — 06 Dec 2026 (current stable)
+## v1.1.33 — 06 Dec 2026 (current stable)
+
+- 🧠 **Native model hub rebuilt** (LlamaPal-style): model cards with name,
+  organisation, size, RAM estimate and capability chips, a storage bar
+  (used / free), search, per-model progress with **Cancel**, and an
+  **Import model** button that opens Android's document picker.
+- ⬇️ **Resumable downloads** — cancelling or losing the connection keeps the
+  `.part` file; the next attempt continues with an HTTP Range request and
+  retries up to 4 times instead of restarting from zero.
+- 📲 **Downloads keep running in the background** — a foreground service
+  (with a progress notification) keeps the process alive when you leave the
+  app or turn the screen off.
+- 🗣 **The model's own chat template** is read from the GGUF metadata and used
+  for prompts, which fixes the incoherent/garbled answers from models like
+  MiniCPM, Gemma and Nemotron that do not use ChatML.
+- 🔊 **Voice output inside the Android app** — `NativeTts` drives the phone's
+  Text-to-speech engine, with per-sentence language/voice, speed and pitch.
+  A 90-second watchdog stops silent generations.
+- 🧹 **Puter removed** completely (provider, sign-in buttons, script, storage
+  branches). History stays in the device's own database.
+- 🛠️ Service worker cache: `tanzir-ai-v37`.
+
+## v1.1.32 — 06 Dec 2026
 
 - 🤗 **Live Hugging Face model catalog** — the model list is no longer
   hard-coded. On mobile it comes from the **LlamaPal** organisation
