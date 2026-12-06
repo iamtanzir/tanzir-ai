@@ -27,7 +27,7 @@
     "puter",
     "free-ai"
   ],
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",
     "@rollup/plugin-commonjs": "^29.0.3",

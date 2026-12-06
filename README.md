@@ -10,7 +10,7 @@
 [![Version](https://img.shields.io/badge/version-1.1.33-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-06_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
-[![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](./LICENSE)
 [![Providers](https://img.shields.io/badge/providers-31-f472b6?style=for-the-badge)](#-31-built-in-providers)
 [![PWA](https://img.shields.io/badge/PWA-installable-0ea5e9?style=for-the-badge)](#-pwa--offline)
 [![No key](https://img.shields.io/badge/default-FLM_Free_·_no_key-FFDD00?style=for-the-badge&labelColor=111827)](#-free-ai-without-a-key)
@@ -774,7 +774,9 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 
 ## 📄 License
 
-**MIT License** — free to use, modify, and distribute.
+**GNU General Public License v3.0** (GPL-3.0) — free to use, modify, and share.
+If you distribute a modified version, it must stay open source under the same
+license. See [LICENSE](./LICENSE) for the full text.
 
 <div align="center">
 
