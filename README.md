@@ -7,7 +7,7 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.33-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Version](https://img.shields.io/badge/version-1.1.34-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-06_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](./LICENSE)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.33` |
+| **Current stable version** | `1.1.34` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v37` |
+| **Service worker cache** | `tanzir-ai-v38` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -117,6 +117,7 @@ PORT=3001 npm start
 | Option | Key needed? | Notes |
 |---|---|---|
 | **FLM Free** *(default)* | ❌ | `https://flm.stonech.at/v1/chat/completions`, model `auto`, no auth. Verified: 60 req/min, 20,000 req/day, 10M tokens/day, 64k in / 8k out. |
+| **OpenCode Zen** | ✅ | `https://opencode.ai/zen/v1/chat/completions` (key from opencode.ai/auth). The model list is pulled live from Zen, so new free models appear without an app update. |
 | **OmniRoute Gateway** | ❌ | `https://omniroute.online/v1/chat/completions`, model `auto`. Auto-failover across free models when one is rate-limited. |
 | **Puter (cloud)** | ❌* | Click **Continue with Puter** — a free temporary account can be created automatically. |
 | **Ollama / LM Studio** | ❌ | Local endpoints at `localhost:11434` / `localhost:1234`. |
@@ -393,7 +394,18 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.33 — current stable · 06 Dec 2026</b></summary>
+<summary><b>v1.1.34 — current stable · 06 Dec 2026</b></summary>
+
+- 🟣 **OpenCode Zen provider** — free মডেলসহ; তালিকা OpenCode-এর API থেকে লাইভ সিঙ্ক হয় (৬ ঘণ্টা ক্যাশ), তাই তারা মডেল বদলালে অ্যাপ আপডেট ছাড়াই দেখা যাবে।
+- 📱 **Mobile CSS ঠিক** — মডেল কার্ড ছোট স্ক্রিনে overflow করে না, লিস্ট উচ্চতা ফোন অনুযায়ী।
+- 🔄 **Provider switch নিরাপদ** — চলমান উত্তর abort হয়, পুরোনো generation নতুন চ্যাটে লেখে না।
+- 🧠 **Offline RAM guard** এখন ফোনের ফ্রি RAM দেখে; লোড ব্যর্থ হলে কার্ডে কারণ দেখায়।
+- 🛠️ Service worker cache bumped to **tanzir-ai-v38**.
+
+</details>
+
+<details>
+<summary><b>v1.1.33 — 06 Dec 2026</b></summary>
 
 - 🧠 **নতুন Model Hub** — LlamaPal-এর মডেল কার্ড (নাম, সাইজ, RAM, চিপ), storage bar, সার্চ, Download % ও Cancel, Import model।
 - ⬇️ **রিজিউমযোগ্য ডাউনলোড** — Cancel/সংযোগ কাটলে আগের অংশ থাকে, আবার চালু করলে সেখান থেকেই শুরু; ৪ বার অটো-রিট্রাই।

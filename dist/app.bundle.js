@@ -14,7 +14,7 @@ var MrRobotApp = (function () {
 	function requireApp () {
 		if (hasRequiredApp) return app$1;
 		hasRequiredApp = 1;
-		const APP_VERSION = "1.1.33";
+		const APP_VERSION = "1.1.34";
 		const APP_CHANNEL = "Stable";
 		const APP_RELEASE_DATE = "06 Dec 2026";
 		const STORAGE_PREFIX = "tanzirai:";
@@ -34,6 +34,17 @@ var MrRobotApp = (function () {
 		    defaultMaxTokens: 8192,
 		    supportsImages: false,
 		    models:[{id:"auto",label:"Auto (free, no key)",ctx:64000,maxOut:8192,vision:false}]},
+		  opencode: { id:"opencode", label:"OpenCode Zen (FREE)", type:"openai", needsKey:true, auth:"bearer",
+		    endpoint:"https://opencode.ai/zen/v1/chat/completions",
+		    hint:"opencode.ai/auth → API key (free models cost $0)",
+		    // Fallback only: the live /models list refreshes automatically (6h cache)
+		    // whenever OpenCode adds or renames a model, so no app update is needed.
+		    models:[
+		      {id:"grok-code",label:"Grok Code (free)",vision:false,free:true},
+		      {id:"big-pickle",label:"Big Pickle (free)",vision:false,free:true},
+		      {id:"qwen3-coder",label:"Qwen3 Coder (free)",vision:false,free:true},
+		      {id:"kimi-k2",label:"Kimi K2 (free)",vision:false,free:true},
+		      {id:"glm-4.6",label:"GLM 4.6 (free)",vision:false,free:true}]},
 		  agnes: { id:"agnes", label:"Agnes AI (FREE)", type:"openai", needsKey:true, auth:"bearer",
 		    endpoint:"https://apihub.agnes-ai.com/v1/chat/completions",
 		    // Agnes' OpenAI-compatible gateway is strict about optional fields: it does
@@ -225,7 +236,7 @@ var MrRobotApp = (function () {
 		// Providers whose /models endpoint is public AND cross-origin readable — we
 		// sync their catalogue at startup even without an API key. (Pollinations needs
 		// a free key for chat, so it stays on the normal "sync after key save" path.)
-		const KEYLESS_LIVE_PROVIDERS = ["flm"];
+		const KEYLESS_LIVE_PROVIDERS = ["flm", "opencode"];
 
 		function keyFingerprint(str) {
 		  let h = 0x811c9dc5;
@@ -312,6 +323,16 @@ var MrRobotApp = (function () {
 		  // Dated variants such as `agnes-2.5-flash-20260115` share the trial price.
 		  return Array.from(AGNES_FREE_MODELS).some((base) => slug.startsWith(base + "-"));
 		}
+		// OpenCode Zen's documented free models. The live /models list refreshes the
+		// catalogue automatically; this set only decides the "(free)" label when the
+		// list carries no pricing field.
+		const OPENCODE_FREE_MODELS = new Set(["grok-code", "big-pickle", "qwen3-coder", "kimi-k2", "glm-4.6", "gpt-5-nano", "code-supernova"]);
+		function isOpencodeFreeModel(id) {
+		  const slug = String(id || "").toLowerCase();
+		  if (OPENCODE_FREE_MODELS.has(slug)) return true;
+		  // Dated variants such as `grok-code-20260115` share the same price.
+		  return Array.from(OPENCODE_FREE_MODELS).some((base) => slug.startsWith(base + "-"));
+		}
 		function agnesModelLabel(id) {
 		  return String(id || "")
 		    .replace(/^agnes-/, "")
@@ -387,6 +408,18 @@ var MrRobotApp = (function () {
 		      ctx: isFlash25 ? 524288 : undefined,
 		      maxOut: isFlash25 ? 65536 : undefined,
 		    };
+		  }
+		  if (providerId === "opencode") {
+		    // Zen publishes the free models in its docs; the live list usually has no
+		    // pricing field. Zero-cost entries (when pricing is present) stay free,
+		    // and the documented free ids are recognised by name.
+		    const cost = m.cost || m.pricing || {};
+		    const prompt = Number(cost.prompt ?? cost.input ?? NaN);
+		    const completion = Number(cost.completion ?? cost.output ?? NaN);
+		    const zeroCost = Number.isFinite(prompt) && Number.isFinite(completion) && prompt === 0 && completion === 0;
+		    const free = zeroCost || freeSuffix || isOpencodeFreeModel(id);
+		    const ctx = Number(m.context_length || m.context_window) || 0;
+		    return { id, label: id + (free ? " (free)" : ""), vision: false, free, ctx: ctx || undefined };
 		  }
 		  return { id, label: id, vision: undefined, free: freeSuffix };
 		}
@@ -2171,6 +2204,7 @@ var MrRobotApp = (function () {
 		];
 		let NATIVE_MODELS = {}; // file name -> { bytes, modified }
 		let NATIVE_INFO = null;
+		let NATIVE_LOAD_ERRORS = {}; // file name -> last error message
 		let _nativeLoadedModel = "";
 		let _nativeHubBusy = false;
 		let _nativeDownloadName = "";
@@ -2390,7 +2424,7 @@ var MrRobotApp = (function () {
 		    el.textContent = title;
 		    box.appendChild(el);
 		  };
-		  const ram = Number(info.totalRamMb) || 0;
+		  const ram = Number(info.availMemMb) || Number(info.totalRamMb) || 0;
 		  const card = (meta) => {
 		    const file = meta.file;
 		    const downloaded = !!NATIVE_MODELS[file];
@@ -2420,6 +2454,7 @@ var MrRobotApp = (function () {
 		          '<div class="model-card-org">' + escapeHtml(nativeModelOrg(file)) + '</div>' +
 		          '<div class="model-card-meta">' + fmtBytes(meta.bytes) + ' · RAM ≈ ' + fmtNum(meta.ramMb) + ' MB</div>' +
 		          '<div class="model-chips">' + chips + '</div>' +
+		          (NATIVE_LOAD_ERRORS[file] ? '<div class="model-error">⚠ ' + escapeHtml(String(NATIVE_LOAD_ERRORS[file]).slice(0, 160)) + '</div>' : "") +
 		        '</div>' +
 		        '<div class="model-card-actions">' + actions + '</div>' +
 		      '</div>' +
@@ -2535,6 +2570,7 @@ var MrRobotApp = (function () {
 		  try {
 		    await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
 		    _nativeLoadedModel = file;
+		    delete NATIVE_LOAD_ERRORS[file];
 		    NATIVE_INFO = await plugin.info().catch(() => NATIVE_INFO);
 		    state.provider = "native";
 		    state.model = file;
@@ -2546,6 +2582,8 @@ var MrRobotApp = (function () {
 		    nativeProgress(1, "✓ " + nativeModelLabel(file) + " প্রস্তুত — এখন ইন্টারনেট ছাড়াই চ্যাট করুন।");
 		    refreshNativeModels();
 		  } catch (e) {
+		    NATIVE_LOAD_ERRORS[file] = String((e && e.message) || e);
+		    renderNativeHub();
 		    nativeProgress(0, "মডেল লোড ব্যর্থ: " + ((e && e.message) || e));
 		  }
 		}
@@ -2629,8 +2667,18 @@ var MrRobotApp = (function () {
 		  const plugin = nativeLlamaPlugin();
 		  if (!plugin) throw new Error("এই ডিভাইসে native AI ইঞ্জিন নেই।");
 		  if (_nativeLoadedModel === file) return;
-		  await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
-		  _nativeLoadedModel = file;
+		  try {
+		    await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
+		    _nativeLoadedModel = file;
+		    delete NATIVE_LOAD_ERRORS[file];
+		  } catch (e) {
+		    const msg = String((e && e.message) || e);
+		    NATIVE_LOAD_ERRORS[file] = msg;
+		    renderNativeHub();
+		    const err = new Error("মডেল লোড হয়নি: " + msg + "\n\nছোট মডেল চেষ্টা করুন বা ফোনের ফ্রি RAM দেখুন।");
+		    err.code = "MODEL_LOAD_FAILED";
+		    throw err;
+		  }
 		}
 		async function nativeChat(apiMessages, opts, onChunk) {
 		  const plugin = nativeLlamaPlugin();
@@ -2920,6 +2968,12 @@ var MrRobotApp = (function () {
 		  renderMessages();
 
 		  state.sending = true;
+		  state.abortController?.abort(); // never leave an older generation running
+		  state.abortController = new AbortController();
+		  // The conversation can change while this reply streams (provider/model
+		  // switch, new chat). Everything below writes to `conv`, never to whatever
+		  // conversation happens to be current when the answer finishes.
+		  const conv = state.current;
 		  $("#sendBtn").disabled = true;
 		  $("#stopBtn").style.display = "inline-block";
 		  $("#typing").style.display = "block";
@@ -2928,7 +2982,7 @@ var MrRobotApp = (function () {
 		  const assistantDiv = appendMessageDOM("assistant", "");
 		  const contentDiv = assistantDiv.querySelector(".content");
 		  let accumulated = "";
-		  state.abortController = new AbortController();
+		  const stillVisible = () => state.currentId === conv.id && contentDiv.isConnected;
 
 		  try {
 		    const provider = allProviders()[state.provider];
@@ -3033,31 +3087,31 @@ var MrRobotApp = (function () {
 		      throw emptyErr;
 		    }
 
-		    if (pendingUsage) addUsage(state.current, pendingUsage, modelMeta(responseProvider.id, responseModel));
-		    state.current.messages.push({ role: "assistant", content: accumulated });
-		    await saveConv(state.current);
+		    if (pendingUsage) addUsage(conv, pendingUsage, modelMeta(responseProvider.id, responseModel));
+		    conv.messages.push({ role: "assistant", content: accumulated });
+		    await saveConv(conv);
 		    renderStats();
 		  } catch (e) {
 		    console.error(e);
 		    if (e?.name === "AbortError") {
 		      if (accumulated.trim()) {
-		        contentDiv.innerHTML = renderMarkdown(accumulated + "\n\n_(stopped)_");
-		        state.current.messages.push({ role: "assistant", content: accumulated });
-		        await saveConv(state.current);
+		        if (stillVisible()) contentDiv.innerHTML = renderMarkdown(accumulated + "\n\n_(stopped)_");
+		        conv.messages.push({ role: "assistant", content: accumulated });
+		        await saveConv(conv);
 		      } else {
 		        // Aborted before the first token: keep the user turn, drop the empty
 		        // assistant placeholder so history never gains a blank reply.
 		        assistantDiv.remove();
-		        await saveConv(state.current);
+		        await saveConv(conv);
 		      }
 		    } else {
 		      const errProvider = (e && e.providerId && allProviders()[e.providerId]) || allProviders()[state.provider];
 		      const errText = (accumulated ? accumulated + "\n\n---\n\n" : "") + "⚠️ **উত্তর সম্পূর্ণ হয়নি**\n\n" + formatAssistantError(e, errProvider);
-		      contentDiv.innerHTML = renderMarkdown(errText);
+		      if (stillVisible()) contentDiv.innerHTML = renderMarkdown(errText);
 		      // Never persist the error bubble as an assistant turn: it would be
 		      // replayed to the model on the next request and poison the context.
 		      // The user message stays saved so the chat is not lost.
-		      await saveConv(state.current);
+		      await saveConv(conv);
 		    }
 		  } finally {
 		    state.sending = false;
@@ -3361,6 +3415,9 @@ var MrRobotApp = (function () {
 		  });
 
 		  providerSelect.addEventListener("change", async () => {
+		    // Switching provider while an answer is still streaming would keep the
+		    // old generation writing into the new chat: stop it first.
+		    if (state.sending && state.abortController) { try { state.abortController.abort(); } catch (e) {} }
 		    // persist the current chat under the OLD provider/key scope first
 		    if (state.current && state.current.messages.length) { try { await saveConv(state.current); } catch(e){} }
 		    state.provider = providerSelect.value;

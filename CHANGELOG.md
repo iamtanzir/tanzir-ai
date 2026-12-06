@@ -4,7 +4,24 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.33 — 06 Dec 2026 (current stable)
+## v1.1.34 — 06 Dec 2026 (current stable)
+
+- 🟣 **OpenCode Zen provider** — OpenAI-compatible endpoint
+  `https://opencode.ai/zen/v1`, key from opencode.ai/auth. Its model list is
+  synced live from Zen (6-hour cache), so free models that OpenCode adds,
+  renames or retires appear without an app update. Zero-cost entries are
+  labelled free automatically.
+- 📱 **Mobile layout fixes** — model cards wrap instead of overflowing on
+  narrow screens, lists adapt to the phone height, and the settings hub no
+  longer overflows horizontally.
+- 🔄 **Switching provider mid-answer is safe** — the running generation is
+  aborted and its result is written to the conversation it belongs to, never
+  to the newly opened chat.
+- 🧠 **Offline model RAM guard** uses the phone's *available* memory (not just
+  total), and a failed model load is shown on its card with the reason.
+- 🛠️ Service worker cache: `tanzir-ai-v38`.
+
+## v1.1.33 — 06 Dec 2026
 
 - 🧠 **Native model hub rebuilt** (LlamaPal-style): model cards with name,
   organisation, size, RAM estimate and capability chips, a storage bar

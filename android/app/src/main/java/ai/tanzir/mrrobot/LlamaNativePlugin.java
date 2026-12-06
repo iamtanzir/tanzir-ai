@@ -92,6 +92,13 @@ public class LlamaNativePlugin extends Plugin {
         return info.totalMem / (1024L * 1024L);
     }
 
+    private long availRamMb() {
+        ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        if (am != null) am.getMemoryInfo(info);
+        return info.availMem / (1024L * 1024L);
+    }
+
     // ---- plugin methods ---------------------------------------------------
     @PluginMethod
     public void info(PluginCall call) {
@@ -101,6 +108,7 @@ public class LlamaNativePlugin extends Plugin {
         ret.put("abis", new JSArray(Arrays.asList(Build.SUPPORTED_ABIS)));
         ret.put("cores", Runtime.getRuntime().availableProcessors());
         ret.put("totalRamMb", totalRamMb());
+        ret.put("availMemMb", availRamMb());
         ret.put("android", Build.VERSION.RELEASE);
         ret.put("sdk", Build.VERSION.SDK_INT);
         ret.put("loadedModel", loadedModel);

@@ -1616,6 +1616,16 @@ input[type="range"]::-moz-range-thumb {
 .model-progress-bar > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #f97316, #ec4899); }
 .model-progress-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 10.5px; color: #94a3b8; }
 .model-section-title { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-soft); margin: 6px 2px 2px; }
+.model-error { font-size: 10.5px; color: #fca5a5; margin-top: 4px; }
+@media (max-width: 520px) {
+  .model-card { padding: 9px 8px; }
+  .model-card-top { flex-wrap: wrap; }
+  .model-avatar { width: 32px; height: 32px; font-size: 15px; border-radius: 8px; }
+  .model-card-actions { flex-direction: row; flex-wrap: wrap; width: 100%; justify-content: flex-end; }
+  .model-btn { padding: 5px 10px; font-size: 11px; }
+  .connection-list { max-height: 52vh; }
+  .conn-storage-row { font-size: 11px; }
+}
 
 /* Token stats (AI options) */
 .stats-bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin-bottom: 10px; }
