@@ -14,7 +14,7 @@ var MrRobotApp = (function () {
 	function requireApp () {
 		if (hasRequiredApp) return app$1;
 		hasRequiredApp = 1;
-		const APP_VERSION = "1.1.35";
+		const APP_VERSION = "1.1.36";
 		const APP_CHANNEL = "Stable";
 		const APP_RELEASE_DATE = "06 Dec 2026";
 		const STORAGE_PREFIX = "tanzirai:";
@@ -3360,6 +3360,11 @@ var MrRobotApp = (function () {
 		  $("#installAppBtn").addEventListener("click", installApp);
 		  $("#dismissUpdateBtn").addEventListener("click", () => {
 		    nativeUpdate.cancelled = true;
+		    // Stop an in-flight APK download; the partial file is kept for a resume.
+		    if (isNativeApp() && nativeUpdate.busy) {
+		      const plugin = nativeInstallerPlugin();
+		      if (plugin && plugin.cancelDownload) { try { plugin.cancelDownload({ fileName: NATIVE_APK_FILE }); } catch (e) {} }
+		    }
 		    updateDismissedVersion = (($("#updateVersion")?.textContent || "").replace(/^v/, "")) || updateDismissedVersion;
 		    try { if (updateDismissedVersion) localStorage.setItem(UPDATE_DISMISS_KEY, updateDismissedVersion); } catch (e) {}
 		    hideUpdateToast();
@@ -4282,9 +4287,9 @@ var MrRobotApp = (function () {
 		  // invisible until the user focuses the tab).
 		  void toast.offsetWidth;
 		  toast.classList.add("show");
-		  // In the Android app, start the APK download automatically. Installing still
-		  // needs one confirmation tap in Android's own installer.
-		  if (native) setTimeout(() => { runNativeUpdate(true); }, 700);
+		  // Never download automatically: the APK is only fetched when the user taps
+		  // "Download & install update". A popup that starts a multi-MB download by
+		  // itself is exactly what users complained about.
 		}
 
 		function hideUpdateToast() {
@@ -4355,8 +4360,8 @@ var MrRobotApp = (function () {
 		    if (btn) { btn.disabled = false; btn.textContent = "Install now"; }
 		    if (!nativeUpdate.cancelled) await plugin.install({ fileName: NATIVE_APK_FILE });
 		  } catch (e) {
-		    if (btn) { btn.disabled = false; btn.textContent = "Download & install update"; }
-		    if (!auto) alert("Update download ব্যর্থ: " + (e && (e.message || e)));
+		    if (btn) { btn.disabled = false; btn.textContent = "Resume download"; }
+		    if (!auto) alert("Update download ব্যর্থ: " + (e && (e.message || e)) + "\n\nআবার চাপলে যেখানে থেমেছিল সেখান থেকেই ডাউনলোড শুরু হবে।");
 		  } finally {
 		    nativeUpdate.busy = false;
 		    try { if (handle && handle.remove) handle.remove(); } catch (e) {}

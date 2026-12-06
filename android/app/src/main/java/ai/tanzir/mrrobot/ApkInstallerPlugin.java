@@ -18,6 +18,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * In-app APK updater.
@@ -30,6 +33,7 @@ import java.net.URL;
 public class ApkInstallerPlugin extends Plugin {
 
     private static final String USER_AGENT = "MrRobotAndroid";
+    private static final Map<String, AtomicBoolean> DOWNLOAD_CANCEL = new ConcurrentHashMap<>();
 
     @PluginMethod
     public void canInstall(PluginCall call) {
@@ -57,43 +61,91 @@ public class ApkInstallerPlugin extends Plugin {
             call.reject("url required");
             return;
         }
+        final AtomicBoolean cancel = new AtomicBoolean(false);
+        DOWNLOAD_CANCEL.put(fileName, cancel);
+        call.setKeepAlive(true);
         new Thread(() -> {
+            File apk = new File(getContext().getCacheDir(), fileName);
+            File part = new File(getContext().getCacheDir(), fileName + ".part");
+            final int maxAttempts = 4;
+            Exception lastError = null;
             try {
-                File apk = new File(getContext().getCacheDir(), fileName);
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(20000);
-                conn.setReadTimeout(60000);
-                conn.setRequestProperty("User-Agent", USER_AGENT);
-                conn.connect();
-                int status = conn.getResponseCode();
-                if (status < 200 || status >= 300) {
-                    call.reject("Download failed: HTTP " + status);
-                    return;
-                }
-                long total = conn.getContentLengthLong();
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream out = new FileOutputStream(apk)) {
-                    byte[] buf = new byte[64 * 1024];
-                    long done = 0;
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                        done += n;
-                        JSObject progress = new JSObject();
-                        progress.put("received", done);
-                        progress.put("total", total);
-                        notifyListeners("progress", progress);
+                for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                    if (cancel.get()) throw new IllegalStateException("cancelled");
+                    HttpURLConnection conn = null;
+                    try {
+                        long have = part.exists() ? part.length() : 0;
+                        conn = (HttpURLConnection) new URL(url).openConnection();
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setConnectTimeout(20000);
+                        conn.setReadTimeout(60000);
+                        conn.setRequestProperty("User-Agent", USER_AGENT);
+                        if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
+                        conn.connect();
+                        int status = conn.getResponseCode();
+                        if (status == 416 && have > 0) { lastError = null; break; }
+                        if (status != 200 && status != 206) throw new IllegalStateException("HTTP " + status);
+                        if (status != 206 && have > 0) {
+                            // Server ignored Range: restart from zero.
+                            have = 0;
+                            //noinspection ResultOfMethodCallIgnored
+                            part.delete();
+                        }
+                        long length = conn.getContentLengthLong();
+                        long total = length > 0 ? have + length : 0;
+                        long done = have;
+                        byte[] buf = new byte[64 * 1024];
+                        try (InputStream in = conn.getInputStream();
+                             FileOutputStream out = new FileOutputStream(part, true)) {
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                if (cancel.get()) throw new IllegalStateException("cancelled");
+                                out.write(buf, 0, n);
+                                done += n;
+                                JSObject progress = new JSObject();
+                                progress.put("received", done);
+                                progress.put("total", total);
+                                notifyListeners("progress", progress);
+                            }
+                            out.flush();
+                            out.getFD().sync();
+                        }
+                        if (total > 0 && part.length() < total) throw new IllegalStateException("connection lost");
+                        lastError = null;
+                        break;
+                    } catch (Exception e) {
+                        lastError = e;
+                        if (cancel.get()) throw e;
+                        try { Thread.sleep(1500L * attempt); } catch (InterruptedException ie) { throw new IllegalStateException("cancelled"); }
+                    } finally {
+                        if (conn != null) conn.disconnect();
                     }
                 }
+                if (lastError != null) throw lastError;
+                if (apk.exists() && !apk.delete()) throw new IllegalStateException("Could not replace the old APK");
+                if (!part.renameTo(apk)) throw new IllegalStateException("Could not save the APK");
                 JSObject ret = new JSObject();
                 ret.put("path", apk.getAbsolutePath());
                 ret.put("bytes", apk.length());
                 call.resolve(ret);
             } catch (Exception e) {
-                call.reject("Update download failed: " + e.getMessage(), e);
+                // Keep the .part file so the next tap resumes instead of
+                // downloading the whole APK again.
+                String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                if (cancel.get()) call.reject("cancelled");
+                else call.reject("Update download failed: " + msg, e);
+            } finally {
+                DOWNLOAD_CANCEL.remove(fileName);
             }
         }).start();
+    }
+
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        String fileName = call.getString("fileName", "update.apk");
+        AtomicBoolean flag = DOWNLOAD_CANCEL.get(fileName);
+        if (flag != null) flag.set(true);
+        call.resolve();
     }
 
     @PluginMethod

@@ -1,0 +1,13 @@
+Noto Sans Bengali
+=================
+
+Font file: fonts/NotoSansBengali-VF.ttf
+
+Copyright 2012 Google Inc. All Rights Reserved.
+
+Noto Sans Bengali is licensed under the SIL Open Font License, Version 1.1.
+A copy of the license is available at:
+https://openfontlicense.org/open-font-license-official-text/
+
+It is bundled with Mr.Robot so Bengali text is shaped identically on every
+device, online or offline.

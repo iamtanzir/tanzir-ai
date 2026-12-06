@@ -4,7 +4,20 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.35 — 06 Dec 2026 (current stable)
+## v1.1.36 — 06 Dec 2026 (current stable)
+
+- 🔤 **Bengali text renders correctly on every phone** — Noto Sans Bengali
+  (SIL OFL) is bundled and used for Bengali glyphs in both the UI and the
+  monospace stack, so conjuncts (`ক্ষ`, `জ্ঞ`, `ন্ত্র`, …) shape properly even on
+  devices whose system font lacks them, and with no internet connection.
+- ⬇️ **The APK update no longer downloads by itself** — the update notice only
+  appears; the file is fetched when the user taps *Download & install update*.
+- ↩️ **Resumable APK updates** — a dropped connection or a cancel keeps the
+  partial file; the next tap continues with an HTTP Range request and retries
+  up to 4 times. The × button also cancels a running download.
+- 🛠️ Service worker cache: `tanzir-ai-v40`.
+
+## v1.1.35 — 06 Dec 2026
 
 - 🔤 **Sidebar font fixed** — the new model-hub CSS reused the sidebar's
   `.link-btn` class, which made the Providers / Developer Info / Settings /

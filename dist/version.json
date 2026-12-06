@@ -1,12 +1,14 @@
 {
-  "version": "1.1.35",
+  "version": "1.1.36",
   "channel": "Stable",
   "date": "2026-12-06",
   "released": "06 Dec 2026",
-  "note": "Stable release v1.1.35 — sidebar-এর ফন্ট সাইজ ঠিক (1.1.34-এ বড় হয়ে গিয়েছিল)।",
+  "note": "Stable release v1.1.36 — বাংলা লেখার ফন্ট বান্ডল করা হয়েছে, APK আপডেট আর নিজে থেকে ডাউনলোড হয় না, এবং আপডেট ডাউনলোড রিজিউমযোগ্য।",
   "notes": [
-    "🔤 Sidebar-এর Providers/Developer Info/Settings/Free Private AI লিংক আবার স্বাভাবিক ছোট সাইজে — 1.1.34-এর CSS class collision ঠিক হয়েছে।",
-    "🟣 OpenCode Zen provider আগের রিলিজেই আছে (opencode.ai/auth key)।",
-    "🛠️ Service worker cache: tanzir-ai-v39 — পুরোনো bundle এড়াতে Reload করুন।"
+    "🔤 বাংলা লেখা ভাঙা দেখানোর সমস্যা ঠিক: Noto Sans Bengali ফন্ট এখন অ্যাপের সাথে বান্ডল করা (SIL OFL) — সব ফোনে একইভাবে বাংলা conjuncts আঁকে, ইন্টারনেট ছাড়াও।",
+    "⬇️ APK আপডেট আর নিজে থেকে ডাউনলোড হয় না — নোটিশ আসবে, আপনি \"Download & install update\" চাপলে তবেই নামবে।",
+    "↩️ আপডেট ডাউনলোড রিজিউমযোগ্য: নেট গেলে বা বাতিল করলে অর্ধেক ফাইল থাকে; আবার চাপলে সেখান থেকেই শুরু, ৪ বার অটো-রিট্রাই।",
+    "🛑 আপডেট নোটিশের × চাপলে চলমান ডাউনলোডও বাতিল হয়।",
+    "🛠️ Service worker cache: tanzir-ai-v40 — পুরোনো bundle এড়াতে Reload করুন।"
   ]
 }

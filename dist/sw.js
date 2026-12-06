@@ -1,5 +1,5 @@
-const APP_VERSION = "1.1.35";
-const CACHE = "tanzir-ai-v39";
+const APP_VERSION = "1.1.36";
+const CACHE = "tanzir-ai-v40";
 const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./app.bundle.js?v=" + APP_VERSION, "./webllm.js", "./manifest.json", "./models-free.json", "./icon-192.png", "./icon-512.png", "./version.json"];
 
 self.addEventListener("install", (e) => {
