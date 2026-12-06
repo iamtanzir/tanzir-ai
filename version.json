@@ -1,16 +1,14 @@
 {
-  "version": "1.1.30",
+  "version": "1.1.31",
   "channel": "Stable",
   "date": "2026-12-06",
   "released": "06 Dec 2026",
-  "note": "Stable release v1.1.30 — Android অ্যাপে এখন সত্যিকারের on-device AI ইঞ্জিন (llama.cpp) বিল্ট-ইন। WebGPU ছাড়াও, ইন্টারনেট ছাড়াও মডেল চলবে।",
+  "note": "Stable release v1.1.31 — Android অ্যাপে Voice output এখন কাজ করে (ফোনের নিজের Text-to-speech engine দিয়ে)।",
   "notes": [
-    "🧠 অ্যাপের ভেতরেই native AI ইঞ্জিন (llama.cpp, arm64): WebGPU নেই এমন ফোনেও offline AI চলবে।",
-    "📥 Settings → Offline AI (native) থেকে মডেল ডাউনলোড করে Use চাপলেই ফোনের মেমোরিতে লোড হয়; এরপর ফ্লাইট মোডেও চ্যাট।",
-    "🧪 Test AI বাটন — ফোনেই একটি ছোট উত্তর তৈরি করে ইঞ্জিন যাচাই করুন।",
-    "↔️ মডেল বদলানো, ডিলিট, re-download — সব Settings থেকেই; মডেল থাকে অ্যাপের নিজের storage-এ।",
-    "🌐 ব্রাউজার ভার্সনে আগের মতোই WebLLM + WebGPU offline AI আছে (অপরিবর্তিত)।",
-    "🔊 Voice output ঠিক করা হয়েছে: Settings → Voice output থেকে voice বাছাই, Speed (0.5×–1.5×) ও Tone/pitch বদলানো যায় — বাংলা শব্দ মাঝখানে ভেঙে বা script বদলে পড়ে না।",
-    "🛠️ Service worker cache: tanzir-ai-v34 — পুরোনো bundle এড়াতে Reload করুন।"
+    "🔊 Android অ্যাপে Voice output ঠিক হয়েছে: আগে WebView-এ ভয়েস সাপোর্ট ছিল না — এখন ফোনের নিজের Text-to-speech engine ব্যবহার হয়।",
+    "🗣 Settings → Voice output থেকে voice বাছাই, Speed (0.5×–1.5×) ও Tone/pitch বদলানো যায়; বাংলা বাক্য বাংলা voice-এ, English বাক্য English voice-এ পড়া হয়।",
+    "🔤 শব্দ মাঝখানে ভাঙে না — প্রতিটি বাক্য আলাদা chunk হিসেবে তার নিজের ভাষায় পড়া হয়।",
+    "🌐 ব্রাউজার ভার্সন আগের মতোই browser speech synthesis ব্যবহার করে (অপরিবর্তিত)।",
+    "🛠️ Service worker cache: tanzir-ai-v35 — পুরোনো bundle এড়াতে Reload করুন।"
   ]
 }

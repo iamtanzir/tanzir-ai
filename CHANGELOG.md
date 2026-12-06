@@ -4,7 +4,25 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.30 — 06 Dec 2026 (current stable)
+## v1.1.31 — 06 Dec 2026 (current stable)
+
+- 🔊 **Voice output now works inside the Android app** — the Android WebView
+  has no `speechSynthesis` at all, which is why every voice action showed
+  “voice output is not supported in this browser”. A new `NativeTts`
+  Capacitor plugin now drives the phone's own Text-to-speech engine (Google
+  Speech Services etc.), so replies can be read aloud in the APK too.
+- 🗣 **Each sentence keeps its language** — text is still split into
+  sentence-sized chunks; every chunk is spoken with its own language and the
+  matching voice, so Bengali is read by a Bengali voice and English by an
+  English voice, and Bengali words are never split mid-word.
+- 🎛 **Voice settings work in the app** — *Settings → Voice output* lists the
+  phone's real voices (Bengali first), and speed (0.5×–1.5×) and tone/pitch
+  apply to the native engine as well.
+- 🌐 **Browser unchanged** — the web app keeps using the browser's speech
+  synthesis exactly as before.
+- 🛠️ Service worker cache: `tanzir-ai-v35`.
+
+## v1.1.30 — 06 Dec 2026
 
 - 🧠 **Real native on-device AI inside the APK** — llama.cpp is compiled into the
   app (`arm64-v8a` + `x86_64`). A GGUF model downloaded once runs natively, so

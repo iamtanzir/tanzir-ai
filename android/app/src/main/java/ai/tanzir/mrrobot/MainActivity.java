@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         // Custom plugins must be registered before the bridge starts.
         registerPlugin(ApkInstallerPlugin.class);
         registerPlugin(LlamaNativePlugin.class);
+        registerPlugin(NativeTtsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

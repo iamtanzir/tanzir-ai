@@ -1,5 +1,5 @@
 /* Tanzir AI — multi-provider chat (Puter + OpenAI-compatible + Anthropic) */
-const APP_VERSION = "1.1.30";
+const APP_VERSION = "1.1.31";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "06 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -3514,12 +3514,33 @@ function splitForSpeech(text) {
 function speechVoices() {
   try { return (window.speechSynthesis && window.speechSynthesis.getVoices()) || []; } catch (e) { return []; }
 }
-// Settings → Voice output: the user can pick the exact system voice and tune
-// speed/pitch instead of being stuck with whatever the browser picks.
-function populateVoiceSelect() {
+// The Android WebView has no window.speechSynthesis at all, so inside the APK
+// the NativeTts plugin speaks through the phone's Text-to-speech engine.
+let _nativeTtsVoices = [];
+let _nativeTtsBound = false;
+let _nativeVoiceTries = 0;
+function nativeTtsPlugin() {
+  const cap = typeof window !== "undefined" ? window.Capacitor : null;
+  if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) return null;
+  const plugin = cap.Plugins && cap.Plugins.NativeTts;
+  return plugin && typeof plugin.speak === "function" ? plugin : null;
+}
+function bindNativeTtsEvents(plugin) {
+  if (_nativeTtsBound || !plugin || typeof plugin.addListener !== "function") return;
+  _nativeTtsBound = true;
+  try {
+    // addListener returns a handle (or a promise, depending on the Capacitor
+    // version) — never assume it is a promise.
+    Promise.resolve(plugin.addListener("ttsDone", () => {
+      const active = _speechActiveBtn;
+      _speechActiveBtn = null;
+      restoreSpeechBtn(active);
+    })).catch(() => {});
+  } catch (e) {}
+}
+function renderVoiceSelect(voices) {
   const sel = $("#voiceSelect");
   if (!sel) return;
-  const voices = speechVoices();
   const current = state.settings.speechVoice || "";
   sel.innerHTML = "";
   const auto = document.createElement("option");
@@ -3540,6 +3561,40 @@ function populateVoiceSelect() {
     sel.appendChild(opt);
   });
   sel.value = current && voices.some((v) => v.voiceURI === current) ? current : "";
+}
+// Settings → Voice output: the user can pick the exact system voice and tune
+// speed/pitch instead of being stuck with whatever the engine picks.
+function populateVoiceSelect() {
+  const nativeTts = nativeTtsPlugin();
+  if (nativeTts) {
+    bindNativeTtsEvents(nativeTts);
+    nativeTts.info().then((info) => {
+      // TextToSpeech initialises asynchronously; retry briefly, then explain.
+      if (!info || !info.ready) {
+        if (_nativeVoiceTries++ < 10) setTimeout(populateVoiceSelect, 600);
+        else {
+          const status = $("#voiceStatus");
+          if (status) status.textContent = "ফোনে Text-to-speech engine পাওয়া যায়নি — Settings → Text-to-speech থেকে একটি engine চালু করুন।";
+        }
+        return;
+      }
+      _nativeTtsVoices = (info.voices || []).map((v) => ({
+        voiceURI: v.name, name: v.name, lang: v.lang || "", localService: !v.networkRequired,
+      }));
+      _nativeVoiceTries = 0;
+      renderVoiceSelect(_nativeTtsVoices);
+      const status = $("#voiceStatus");
+      if (status) {
+        const bn = _nativeTtsVoices.filter((v) => /^bn/i.test(v.lang));
+        status.textContent = bn.length
+          ? "বাংলা voice পাওয়া গেছে: " + bn.map((v) => v.name).join(", ")
+          : "বাংলা voice পাওয়া যায়নি — ফোনের Settings → Text-to-speech → Google Speech Services-এ বাংলা ইনস্টল করুন, নাহলে বাংলা লেখা ভুল উচ্চারণে পড়া হবে।";
+      }
+    }).catch(() => {});
+    return;
+  }
+  const voices = speechVoices();
+  renderVoiceSelect(voices);
   const status = $("#voiceStatus");
   if (status) {
     const bn = voices.filter((v) => /^bn/i.test(v.lang));
@@ -3585,12 +3640,25 @@ function stopSpeaking() {
   _speechToken++;
   if (_speechGuard) { clearInterval(_speechGuard); _speechGuard = null; }
   _speechKeepAlive = [];
-  try { window.speechSynthesis.cancel(); } catch (e) {}
+  const nativeTts = nativeTtsPlugin();
+  if (nativeTts) {
+    try { nativeTts.stop(); } catch (e) {}
+  } else {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
   if (_speechActiveBtn) { restoreSpeechBtn(_speechActiveBtn); _speechActiveBtn = null; }
 }
 function speakText(text, btn) {
   const spoken = String(text || "").trim();
   if (!spoken) return;
+  const nativeTts = nativeTtsPlugin();
+  if (nativeTts) {
+    bindNativeTtsEvents(nativeTts);
+    if (btn && btn.classList.contains("speaking")) { stopSpeaking(); return; }
+    if (_speechActiveBtn) stopSpeaking();
+    startSpeakingNative(nativeTts, spoken, btn);
+    return;
+  }
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
     alert("এই ব্রাউজারে ভয়েস আউটপুট সমর্থিত নয়। Chrome / Edge ব্যবহার করে দেখুন।");
@@ -3718,6 +3786,34 @@ function startSpeaking(spoken, btn) {
       }
     }
   }, 700);
+}
+
+// Native Android TTS: the same sentence chunks, but the phone's own engine
+// speaks them. Each chunk carries its language and chosen voice, so a Bengali
+// sentence is not read by an English voice (and words are never split).
+function startSpeakingNative(plugin, spoken, btn) {
+  const chunks = splitForSpeech(spoken);
+  if (!chunks.length) return;
+  const rate = speechNum(state.settings.speechRate, 0.5, 1.5, 1);
+  const pitch = speechNum(state.settings.speechPitch, 0.5, 1.5, 1);
+  const lang = detectSpeechLang(spoken);
+  const parts = chunks.map((chunk) => {
+    const chunkLang = detectLanguageFromText(chunk) || lang;
+    const voice = preferredSpeechVoice(chunkLang, _nativeTtsVoices);
+    return { text: chunk, lang: chunkLang, voice: voice ? voice.voiceURI : "" };
+  });
+  if (btn) {
+    btn.dataset.originalHtml = btn.innerHTML;
+    btn.classList.add("speaking");
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg><span>Stop</span>';
+    _speechActiveBtn = btn;
+  }
+  plugin.speak({ parts, rate, pitch }).catch((e) => {
+    const active = _speechActiveBtn;
+    _speechActiveBtn = null;
+    restoreSpeechBtn(active);
+    alert("ভয়েস আউটপুট চালু করা যায়নি: " + ((e && e.message) || e));
+  });
 }
 
 // ---------- Local "Learn" corrections ----------
