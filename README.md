@@ -7,7 +7,7 @@
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 
 [![Live App](https://img.shields.io/badge/🚀_LIVE_APP-iamtanzir.github.io%2Ftanzir--ai-22d3ee?style=for-the-badge&logo=googlechrome&logoColor=white)](https://iamtanzir.github.io/tanzir-ai/)
-[![Version](https://img.shields.io/badge/version-1.1.34-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
+[![Version](https://img.shields.io/badge/version-1.1.35-8b5cf6?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Release](https://img.shields.io/badge/released-06_Dec_2026-22c55e?style=for-the-badge)](#-release-channel)
 [![Channel](https://img.shields.io/badge/channel-stable-0ea5e9?style=for-the-badge)](#-release-channel)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](./LICENSE)
@@ -25,10 +25,10 @@
 
 | | |
 |---|---|
-| **Current stable version** | `1.1.34` |
+| **Current stable version** | `1.1.35` |
 | **Channel** | `Stable` (production) |
 | **Release date** | **17 November 2026** |
-| **Service worker cache** | `tanzir-ai-v38` |
+| **Service worker cache** | `tanzir-ai-v39` |
 | **Live app** | https://iamtanzir.github.io/tanzir-ai/ |
 
 Every release keeps the version in `package.json`, `manifest.json`, `version.json`, `app.js`, `index.html` and the README in sync. `npm run build` runs `scripts/check-versions.js` first and **fails the build** if any file disagrees, so a stable release can never be published with a mismatched version number.
@@ -394,7 +394,15 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 ## 🗓️ Changelog
 
 <details open>
-<summary><b>v1.1.34 — current stable · 06 Dec 2026</b></summary>
+<summary><b>v1.1.35 — current stable · 06 Dec 2026</b></summary>
+
+- 🔤 **Sidebar-এর ফন্ট ঠিক** — 1.1.34-এ নতুন hub CSS সাইডবারের `.link-btn` class override করায় লিংকগুলো বড় ও নীল হয়েছিল; এখন আলাদা `.hub-link` class।
+- 🛠️ Service worker cache bumped to **tanzir-ai-v39**.
+
+</details>
+
+<details>
+<summary><b>v1.1.34 — 06 Dec 2026</b></summary>
 
 - 🟣 **OpenCode Zen provider** — free মডেলসহ; তালিকা OpenCode-এর API থেকে লাইভ সিঙ্ক হয় (৬ ঘণ্টা ক্যাশ), তাই তারা মডেল বদলালে অ্যাপ আপডেট ছাড়াই দেখা যাবে।
 - 📱 **Mobile CSS ঠিক** — মডেল কার্ড ছোট স্ক্রিনে overflow করে না, লিস্ট উচ্চতা ফোন অনুযায়ী।

@@ -14,7 +14,7 @@ var MrRobotApp = (function () {
 	function requireApp () {
 		if (hasRequiredApp) return app$1;
 		hasRequiredApp = 1;
-		const APP_VERSION = "1.1.34";
+		const APP_VERSION = "1.1.35";
 		const APP_CHANNEL = "Stable";
 		const APP_RELEASE_DATE = "06 Dec 2026";
 		const STORAGE_PREFIX = "tanzirai:";

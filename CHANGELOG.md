@@ -4,7 +4,15 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.34 — 06 Dec 2026 (current stable)
+## v1.1.35 — 06 Dec 2026 (current stable)
+
+- 🔤 **Sidebar font fixed** — the new model-hub CSS reused the sidebar's
+  `.link-btn` class, which made the Providers / Developer Info / Settings /
+  Free Private AI links large and blue. The hub now uses its own `.hub-link`
+  class and the sidebar is back to its normal size.
+- 🛠️ Service worker cache: `tanzir-ai-v39`.
+
+## v1.1.34 — 06 Dec 2026
 
 - 🟣 **OpenCode Zen provider** — OpenAI-compatible endpoint
   `https://opencode.ai/zen/v1`, key from opencode.ai/auth. Its model list is
