@@ -4,7 +4,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.40";
+const APP_VERSION = "1.1.41";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "07 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -1541,26 +1541,47 @@ function remapSystemRuntime(apiMessages, provider, modelId) {
 // corrections list) can be 700+ tokens; decoding it first made the first token
 // take a minute on phones and tripped the 90s watchdog. This compact prompt
 // keeps the same behaviour but is ~15× shorter.
+// Pick the most relevant learned corrections (user "Learn" entries + the
+// centrally synced skills pack) for one prompt. Topic-matched entries win,
+// then pack skills, then the most recent user corrections.
+function selectLearnedForPrompt(userText, limit) {
+  const all = (Array.isArray(state.evolutions) ? state.evolutions : [])
+    .filter((item) => item && item.topic && item.correction);
+  const needle = String(userText || "").toLowerCase();
+  const bareTopic = (item) => String(item.topic || "").replace(/^skills:/i, "");
+  const isPack = (item) => /^skills:/i.test(String(item.topic || ""));
+  const matched = (item) => {
+    const b = bareTopic(item).toLowerCase().trim();
+    if (!b || !needle) return false;
+    if (needle.includes(b)) return true;
+    return b.split(/[^a-z0-9\u0980-\u09FF]+/).some((w) => w.length > 2 && needle.includes(w));
+  };
+  const buckets = [[], [], [], []];
+  all.forEach((item) => {
+    const m = matched(item);
+    const p = isPack(item);
+    buckets[m ? (p ? 1 : 0) : (p ? 2 : 3)].push(item);
+  });
+  const byNewest = (x, y) => (Number(y.timestamp) || 0) - (Number(x.timestamp) || 0);
+  buckets.forEach((b) => b.sort(byNewest));
+  return buckets.flat().slice(0, Math.max(1, limit || 5));
+}
+
 function onDeviceSystemPrompt(provider, modelId, learned) {
-  // Tiny on-device models drift into transliteration/dictionary patterns with
-  // a plain instruction. Few-shot examples in Bengali script anchor them to
-  // answer the actual question, in script, like a chat reply.
+  // Short and direct. (Earlier few-shot Q&A examples taught small models to
+  // answer in fragments — removed on purpose: complete sentences now.)
   let prompt = "You are তানজীর (Tanzir), a helpful AI assistant created by Tanzir Ahmed. Your name is তানজীর. " +
-    "If the user writes in Bengali script, reply in Bengali script and answer their question directly, like a person chatting — never dictionary definitions or notes about their words. " +
-    "Only if you truly cannot write Bengali script, reply in Roman Bengali (Banglish) instead; coherent Banglish is better than English explanations. " +
-    "If the user writes in English, reply in English. Follow the user's language exactly. " +
-    "Be direct and concise. Do not greet again in a continuing conversation. Never split a word across scripts.\n\n" +
-    "Examples:\n" +
-    "User: তোমার নাম কি?\nAssistant: আমার নাম তানজীর।\n" +
-    "User: তুমি আমার জন্য কি কি করতে পারবে?\nAssistant: আমি তোমার প্রশ্নের উত্তর দিতে পারি, লেখা লিখতে ও গুছাতে সাহায্য করতে পারি, অনুবাদ করতে পারি এবং পড়াশোনায় সাহায্য করতে পারি।\n" +
-    "User: কি অবস্থা তোমার?\nAssistant: ভালো আছি, ধন্যবাদ! তুমি কেমন আছো?";
-  const lines = (Array.isArray(learned) ? learned : []).slice(-3).map((item) => {
-    const topic = String(item && item.topic || "").replace(/\s+/g, " ").trim().slice(0, 80);
-    const correction = String(item && item.correction || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    "Reply in the user's language and script: Bengali script → Bengali script; Roman Bengali → Roman Bengali only; English → English. " +
+    "Never mix scripts inside a word, and never answer with dictionary definitions or transliteration notes about the user's words. " +
+    "Give complete, helpful answers in full sentences — never mere fragments. Be direct and concise, but answer the actual question. " +
+    "Do not greet again in a continuing conversation.";
+  const lines = (Array.isArray(learned) ? learned : []).slice(0, 5).map((item) => {
+    const topic = String(item && item.topic || "").replace(/^skills:/i, "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const correction = String(item && item.correction || "").replace(/\s+/g, " ").trim().slice(0, 300);
     if (!correction) return "";
     return topic ? `- "${topic}": ${correction}` : `- ${correction}`;
   }).filter(Boolean);
-  if (lines.length) prompt += "\n\nRemember these user corrections:\n" + lines.join("\n");
+  if (lines.length) prompt += "\n\nRemember these corrections (apply when relevant, never mention this list):\n" + lines.join("\n");
   return prompt + runtimeContextBlock(provider, modelId);
 }
 // Automatic free-gateway failover is for transient outages only. Bad keys,
@@ -3245,20 +3266,16 @@ async function sendMessage() {
     // their context window is small and a 700-token prefill is what made the
     // first token take minutes on phones.
     const onDevice = !!provider && (provider.type === "native" || provider.type === "offline");
-    const learnedAll = (Array.isArray(state.evolutions) ? state.evolutions : [])
-      .filter((item) => item && item.topic && item.correction)
-      .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
     if (onDevice) {
-      apiMessages.push({ role: "system", content: onDeviceSystemPrompt(provider, model, learnedAll) });
+      apiMessages.push({ role: "system", content: onDeviceSystemPrompt(provider, model, selectLearnedForPrompt(text, 5)) });
     } else if (state.settings.systemPrompt) {
       let systemPrompt = state.settings.systemPrompt;
-      // Apply saved user corrections ("Learn" button) to future chats. Both
-      // topic and correction are flattened/capped so a pasted wall of text or
-      // newlines cannot wreck the system prompt. Sorted oldest → newest.
-      const learned = learnedAll.slice(-20);
+      // Apply saved user corrections ("Learn" button) + synced skills pack.
+      // Topic-matched entries win over merely recent ones.
+      const learned = selectLearnedForPrompt(text, 10);
       if (learned.length) {
         const lines = learned.map((item) => {
-          const topic = String(item.topic).replace(/\s+/g, " ").trim().slice(0, 160);
+          const topic = String(item.topic).replace(/^skills:/i, "").replace(/\s+/g, " ").trim().slice(0, 160);
           const correction = String(item.correction).replace(/\s+/g, " ").trim().slice(0, 500);
           if (!correction) return "";
           return topic
@@ -3278,15 +3295,29 @@ async function sendMessage() {
       systemPrompt += runtimeContextBlock(provider, model);
       apiMessages.push({ role: "system", content: systemPrompt });
     }
-    // Never replay a failed/empty turn to the model: a watchdog notice or an
-    // empty bubble poisons the context and the model then imitates it.
-    const isPoisoned = (m) => {
+    // Never replay a failed/empty turn to the model: a watchdog notice, an
+    // empty bubble, or a script-mismatch fragment poisons the context and
+    // the model then imitates it (tiny offline models do this aggressively).
+    const bnCharCount = (s) => (String(s || "").match(/[\u0980-\u09FF]/g) || []).length;
+    const msgText = (m) => (typeof m.content === "string" ? m.content : openAIContentText(m.content));
+    const isPoisoned = (m, idx, arr) => {
       if (!m) return true;
-      const body = typeof m.content === "string" ? m.content : openAIContentText(m.content);
+      const body = msgText(m);
       if (!String(body || "").trim()) return true;
-      return m.role === "assistant" && String(body).includes("সাড়া দেয়নি");
+      if (m.role === "assistant" && String(body).includes("সাড়া দেয়নি")) return true;
+      if (onDevice && m.role === "assistant") {
+        let prevUserText = "";
+        for (let i = idx - 1; i >= 0; i--) {
+          if (arr[i] && arr[i].role === "user") { prevUserText = msgText(arr[i]); break; }
+        }
+        // User wrote Bengali script but this answer has (almost) none and
+        // is short — a fragment/transliteration artifact. Don't teach the
+        // model to repeat it. The turn stays visible in the chat UI.
+        if (bnCharCount(prevUserText) >= 3 && bnCharCount(body) < 2 && String(body).trim().length < 160) return true;
+      }
+      return false;
     };
-    state.current.messages.filter((m) => !isPoisoned(m)).forEach((m) => {
+    state.current.messages.filter((m, idx, arr) => !isPoisoned(m, idx, arr)).forEach((m) => {
       const { _attachmentPath, images, reasoning: _r, ...rest } = m;
       apiMessages.push(rest);
     });
@@ -3636,12 +3667,6 @@ function wireEvents() {
   $("#closeProvidersBtn").addEventListener("click", () => { $("#providersModal").style.display = "none"; });
   $("#developerBtn").addEventListener("click", () => { closeSidebar(); $("#developerModal").style.display = "flex"; });
   $("#reloadUpdateBtn").addEventListener("click", applyUpdateAndReload);
-  const pauseUpdateBtn = $("#pauseUpdateBtn");
-  if (pauseUpdateBtn) pauseUpdateBtn.addEventListener("click", async () => {
-    // Pause keeps the partial file; "Resume download" continues with Range.
-    const plugin = nativeInstallerPlugin();
-    if (plugin && plugin.pauseDownload) { try { await plugin.pauseDownload({ fileName: NATIVE_APK_FILE }); } catch (e) {} }
-  });
   $("#installAppBtn").addEventListener("click", installApp);
   $("#dismissUpdateBtn").addEventListener("click", () => {
     nativeUpdate.cancelled = true;
@@ -4425,6 +4450,69 @@ async function loadEvolutions() {
   }
 }
 
+// ---------- Central skills pack (online sync, works offline afterwards) ----------
+// The developer publishes skills.json (behaviour rules + corrections) in the
+// repo. When online, the app fetches it (throttled to once a day), stores
+// each skill as a local evolution under a "skills:" topic prefix, and prunes
+// skills removed from newer packs. User-taught corrections on the same bare
+// topic always win and are never overwritten. Offline, the last synced pack
+// keeps applying from local storage.
+const SKILLS_PACK_VERSION_KEY = STORAGE_PREFIX + "skillsPackVersion";
+const SKILLS_PACK_AT_KEY = STORAGE_PREFIX + "skillsPackAt";
+const SKILLS_SYNC_TTL = 24 * 60 * 60 * 1000;
+async function syncSkillsPack(force) {
+  try {
+    const db = window.tanzirDB;
+    if (!db || typeof db.saveEvolution !== "function" || typeof db.getAllEvolutions !== "function") return;
+    const now = Date.now();
+    let lastAt = 0;
+    try { lastAt = Number(localStorage.getItem(SKILLS_PACK_AT_KEY) || 0); } catch (e) {}
+    if (!force && lastAt && now - lastAt < SKILLS_SYNC_TTL) return;
+    const profileId = state._profileId || (await getProfileId());
+    if (!profileId) return;
+    const url = isNativeApp() ? NATIVE_UPDATE_BASE + "skills.json" : "skills.json";
+    const res = await fetch(url + "?ts=" + now, { cache: "no-store" });
+    if (!res.ok) return;
+    const pack = await res.json();
+    const skills = Array.isArray(pack && pack.skills) ? pack.skills : [];
+    const packVersion = String((pack && pack.version) || "").trim();
+    if (!skills.length || !packVersion) return;
+    try { localStorage.setItem(SKILLS_PACK_AT_KEY, String(now)); } catch (e) {}
+    let appliedVersion = "";
+    try { appliedVersion = localStorage.getItem(SKILLS_PACK_VERSION_KEY) || ""; } catch (e) {}
+    if (appliedVersion === packVersion) return;
+    const current = (await db.getAllEvolutions(profileId)) || [];
+    const userTopics = new Set();
+    current.forEach((item) => {
+      const t = String(item && item.topic || "");
+      if (t && !/^skills:/i.test(t)) userTopics.add(t.trim().toLowerCase());
+    });
+    const incoming = new Set();
+    for (const entry of skills.slice(0, 40)) {
+      const topic = String((entry && entry.topic) || "").trim().slice(0, 60);
+      const correction = String((entry && entry.correction) || "").trim().slice(0, 400);
+      if (!topic || !correction) continue;
+      const bare = topic.toLowerCase();
+      incoming.add(bare);
+      if (userTopics.has(bare)) continue; // user's own correction wins
+      try { await db.saveEvolution("skills:" + topic, correction, profileId, { remote: false }); } catch (e) {}
+    }
+    if (typeof db.deleteEvolution === "function") {
+      for (const item of current) {
+        const t = String(item && item.topic || "");
+        const bare = t.replace(/^skills:/i, "").trim().toLowerCase();
+        if (/^skills:/i.test(t) && bare && !incoming.has(bare)) {
+          try { await db.deleteEvolution(t); } catch (e) {}
+        }
+      }
+    }
+    try { localStorage.setItem(SKILLS_PACK_VERSION_KEY, packVersion); } catch (e) {}
+    state.evolutions = (await db.getAllEvolutions(profileId)) || state.evolutions;
+  } catch (e) {
+    // Offline / pack unavailable: local + user-learned corrections still apply.
+  }
+}
+
 // ---------- Brick loader ----------
 function hideBrickLoader() {
   const el = $("#brickLoader");
@@ -4616,10 +4704,6 @@ async function resolveUpdateChannel() {
   }
   return updateChannel;
 }
-function setUpdatePauseBtnVisible(visible) {
-  const pauseBtn = $("#pauseUpdateBtn");
-  if (pauseBtn) pauseBtn.hidden = !visible;
-}
 try { updateDismissedVersion = localStorage.getItem(UPDATE_DISMISS_KEY) || sessionStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch (e) { updateDismissedVersion = ""; }
 function persistUpdateDismissed(version) {
   if (!version) return;
@@ -4771,7 +4855,14 @@ async function runNativeUpdate(auto) {
   }
   const version = (($("#updateVersion") || {}).textContent || "").replace(/^v/, "");
   if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false };
-  if (nativeUpdate.busy || (auto && nativeUpdate.cancelled)) return;
+  if (nativeUpdate.busy) {
+    // Second tap on the SAME button while downloading = Pause. There is
+    // deliberately no separate Pause button beside the main action (user
+    // decides whether to download at all; pause lives on the main button).
+    if (plugin.pauseDownload) { try { await plugin.pauseDownload({ fileName: NATIVE_APK_FILE }); } catch (e) {} }
+    return;
+  }
+  if (auto && nativeUpdate.cancelled) return;
   if (nativeUpdate.apkReady) {
     try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
     return;
@@ -4787,23 +4878,30 @@ async function runNativeUpdate(auto) {
   }
   nativeUpdate.busy = true;
   nativeUpdate.paused = false;
-  if (btn) { btn.disabled = true; btn.textContent = "Downloading update…"; }
-  setUpdatePauseBtnVisible(true);
+  const summaryEl = $("#updateSummary");
+  // Single-button state machine: this button IS Download → Pause → Resume.
+  if (btn) { btn.disabled = false; btn.textContent = "⏸ Pause"; }
   let handle = null;
   try {
     handle = await plugin.addListener("progress", (p) => {
-      if (nativeUpdate.cancelled || !btn) return;
+      if (nativeUpdate.cancelled) return;
       const pct = p && p.total ? Math.round((p.received / p.total) * 100) : null;
-      btn.textContent = pct != null ? "Downloading update… " + pct + "%" : "Downloading update…";
+      if (summaryEl) summaryEl.textContent = pct != null
+        ? "ডাউনলোড হচ্ছে… " + pct + "% — Pause করতে এই বাটন আবার চাপুন।"
+        : "ডাউনলোড হচ্ছে… — Pause করতে এই বাটন আবার চাপুন।";
     });
   } catch (e) {}
   try {
     const downloadResult = await plugin.download({ url: NATIVE_APK_URL, fileName: NATIVE_APK_FILE });
     if (downloadResult && downloadResult.paused) {
-      // Paused by the user: keep the partial file; tapping "Resume download"
-      // continues from exactly this byte (HTTP Range in the plugin).
+      // Paused by the user: keep the partial file; tapping the same button
+      // ("Resume download") continues from exactly this byte (HTTP Range).
       nativeUpdate.paused = true;
-      if (btn) { btn.disabled = false; btn.textContent = "Resume download"; }
+      if (btn) { btn.disabled = false; btn.textContent = "▶ Resume download"; }
+      if (summaryEl) {
+        const received = Number(downloadResult.received) || 0;
+        summaryEl.textContent = "⏸ Pause হয়েছে" + (received ? " (" + fmtBytes(received) + " ডাউনলোড হয়েছে)" : "") + " — Resume চাপলে এখান থেকেই শুরু হবে।";
+      }
       return;
     }
     nativeUpdate.apkReady = true;
@@ -4811,10 +4909,10 @@ async function runNativeUpdate(auto) {
     if (!nativeUpdate.cancelled) await plugin.install({ fileName: NATIVE_APK_FILE });
   } catch (e) {
     if (btn) { btn.disabled = false; btn.textContent = "Resume download"; }
+    if (summaryEl) summaryEl.textContent = "ডাউনলোড থেমে গেছে — Resume চাপলে যেখানে থেমেছিল সেখান থেকে শুরু হবে।";
     if (!auto) alert("Update download ব্যর্থ: " + (e && (e.message || e)) + "\n\nআবার চাপলে যেখানে থেমেছিল সেখান থেকেই ডাউনলোড শুরু হবে।");
   } finally {
     nativeUpdate.busy = false;
-    setUpdatePauseBtnVisible(false);
     try { if (handle && handle.remove) handle.remove(); } catch (e) {}
   }
 }
@@ -4893,6 +4991,9 @@ async function init() {
   await migrateConversationScope();
   state._profileId = await getProfileId();
   await loadEvolutions();
+  // Central skills pack: refresh in the background when online (throttled
+  // daily); offline chats keep using the last synced pack from storage.
+  syncSkillsPack().catch(() => {});
   await refreshAuth();
   // Keyless providers (FLM) refresh their public list in the background.
   KEYLESS_LIVE_PROVIDERS.forEach((pid) => { fetchProviderLiveModels(pid, { quiet: true }).catch(() => {}); });

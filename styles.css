@@ -118,6 +118,9 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+/* Author display rules would otherwise override the hidden attribute
+   (the update Pause button stayed visible next to the main button). */
+[hidden] { display: none !important; }
 html, body {
   height: 100%;
   height: 100dvh;

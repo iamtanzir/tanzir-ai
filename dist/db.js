@@ -179,7 +179,7 @@ function getLearnStatus() {
  * Save a correction. Local write is always attempted first; the cloud write is
  * best-effort. Succeeds when at least one of the two worked.
  */
-async function saveEvolution(topic, correction, profileId) {
+async function saveEvolution(topic, correction, profileId, options) {
   const cleanTopic = normalizeTopic(topic);
   const cleanCorrection = normalizeCorrection(correction);
   if (!cleanTopic || !cleanCorrection) {
@@ -202,7 +202,7 @@ async function saveEvolution(topic, correction, profileId) {
     localError = e;
   }
 
-  if (profileId && (await detectLearnBackend())) {
+  if (profileId && !(options && options.remote === false) && (await detectLearnBackend())) {
     try {
       const { res } = await fetchJson(LEARN_ENDPOINT, {
         method: "POST",
@@ -220,6 +220,12 @@ async function saveEvolution(topic, correction, profileId) {
     throw localError || new Error("Could not save the correction");
   }
   return { local, remote, timestamp: data.timestamp };
+}
+
+async function deleteEvolution(topic) {
+  if (!topic || !String(topic).trim()) return false;
+  await dbDel(evolutionKey(topic));
+  return true;
 }
 
 async function readAllEvolutionRecords() {
@@ -347,6 +353,7 @@ window.tanzirDB = window.tanzirDB || {
   del: dbDel,
   keys: dbKeys,
   saveEvolution,
+  deleteEvolution,
   getEvolution: async (topic, profileId) => {
     if (!topic || !topic.trim()) throw new Error("topic must not be empty");
     return await dbGet(evolutionKey(topic));

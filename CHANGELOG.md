@@ -4,7 +4,33 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.40 — 07 Dec 2026 (current stable)
+## v1.1.41 — 07 Dec 2026 (current stable)
+
+- 🧠 **Central skills pack — models learn centrally, work offline after**
+  — the app now syncs `skills.json` from the repo (daily, when online) and
+  stores each skill as a local correction. The pack teaches identity,
+  language/script matching, answering style, capabilities, greetings,
+  maths/translation/code behaviour and honesty. User-taught *Learn*
+  corrections always win over the pack on the same topic, skills removed
+  from newer packs are pruned, and everything keeps working offline from
+  the last sync. Prompt injection is topic-aware (matched skills first).
+- 🔤 **Offline answers in full sentences** — the few-shot examples in the
+  on-device prompt taught tiny models to reply in fragments; removed.
+  The prompt now demands complete answers in the user's script, and
+  script-mismatch fragment turns (e.g. transliteration junk from a
+  previous weak model in the same chat) are no longer replayed into the
+  context, so switching to a better model mid-chat is no longer poisoned
+  by old garbage turns.
+- 🐛 **Update toast: no separate Pause button (web bug)** — the toast
+  showed a stray "⏸ Pause" button beside the main button on web and
+  Android (the `hidden` attribute was overridden by button CSS). Removed
+  entirely: one button only — *Download & install update* → while
+  downloading it reads *⏸ Pause* (tap again to pause) → *▶ Resume
+  download*. The user decides whether to download at all. A global
+  `[hidden]` CSS guard prevents this class of bug.
+- 🛠️ Service worker cache: `tanzir-ai-v45`.
+
+## v1.1.40 — 07 Dec 2026
 
 - ⏸ **Model downloads can be paused and resumed** (Settings → Offline AI) —
   the downloading card now has **Pause** and **Cancel** buttons. Pausing (or
