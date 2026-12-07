@@ -1,12 +1,12 @@
 {
-  "version": "1.1.39",
+  "version": "1.1.40",
   "channel": "Stable",
   "date": "2026-12-07",
   "released": "07 Dec 2026",
-  "note": "Stable release v1.1.39 — Offline বাংলা উত্তর আর ভাঙবে না (UTF-8 stream fix), Android CI-ও ঠিক করা হয়েছে। Reload করুন।",
+  "note": "Stable release v1.1.40 — মডেল ডাউনলোড এখন Pause/Resume করা যায়, আর progress line একটাই দেখায়। Reload করুন।",
   "notes": [
-    "🔤 Offline বাংলার অক্ষর ভাঙার bug ঠিক: token-এর মাঝখানে কাটা বাংলা অক্ষর এখন আর হারায় না — \"আমি বাংলায় কথা বলি\" হুবহু আসে।",
-    "🛠️ Android GitHub Actions (android.yml) এখন প্রতি tag-এ সফলভাবে APK বানায়।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v43)।"
+    "⏸ Settings → Offline AI-তে মডেল ডাউনলোড Pause করে পরে ঠিক সেখান থেকে Resume করা যায় — app বন্ধ করলেও partial থাকে।",
+    "🧹 ডাউনলোড progress এখন একটাই line-এ দেখায় (card আর নিচের bar-এর duplicate/mismatch সরানো হয়েছে)।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v44)।"
   ]
 }

@@ -4,7 +4,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.39";
+const APP_VERSION = "1.1.40";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "07 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -2292,6 +2292,7 @@ const NATIVE_CATALOG = [
   },
 ];
 let NATIVE_MODELS = {}; // file name -> { bytes, modified }
+let NATIVE_PARTIALS = {}; // file name -> bytes downloaded so far (.part on disk)
 let NATIVE_INFO = null;
 let NATIVE_LOAD_ERRORS = {}; // file name -> last error message
 let _nativeLoadedModel = "";
@@ -2449,6 +2450,16 @@ function nativeProgress(ratio, text) {
   if (fill) fill.style.width = Math.round(pct * 100) + "%";
   if (label) label.textContent = text || "";
 }
+// While a model downloads, its card shows the progress line — the global
+// bar under the hub would duplicate it with a different gradient/width
+// ("download line 2 time css not match"). Hide the global one meanwhile.
+function setNativeGlobalProgressVisible(visible) {
+  const fill = $("#nativeProgressFill");
+  const bar = fill && fill.parentElement;
+  const label = $("#nativeProgressText");
+  if (bar) bar.style.display = visible ? "" : "none";
+  if (label) label.style.display = visible ? "" : "none";
+}
 async function refreshNativeModels() {
   const plugin = nativeLlamaPlugin();
   if (!plugin) return;
@@ -2461,6 +2472,16 @@ async function refreshNativeModels() {
     models.forEach((m) => { if (m && m.name) next[m.name] = { bytes: m.bytes || 0, modified: m.modified || 0 }; });
     NATIVE_MODELS = next;
     try { localStorage.setItem(NATIVE_MODELS_KEY, JSON.stringify(NATIVE_MODELS)); } catch (e) {}
+    // Paused/interrupted model downloads (.part files) survive restarts:
+    // pick them up so their cards offer Resume instead of a fresh Download.
+    try {
+      if (typeof plugin.listPartials === "function") {
+        const pres = await plugin.listPartials();
+        const pmap = {};
+        ((pres && pres.partials) || []).forEach((p) => { if (p && p.name) pmap[p.name] = Number(p.received) || 0; });
+        NATIVE_PARTIALS = pmap;
+      }
+    } catch (e) {}
     populateProviders();
     populateModels();
     renderNativeHub();
@@ -2537,25 +2558,32 @@ function renderNativeHub() {
     const downloaded = !!NATIVE_MODELS[file];
     const loaded = _nativeLoadedModel === file;
     const downloading = _nativeDownloadName === file;
+    const partial = !downloaded ? (Number(NATIVE_PARTIALS[file]) || 0) : 0;
+    const paused = !downloading && partial > 0;
     // Compatibility is advisory: judge against TOTAL RAM, never the currently
     // free RAM. Using availMemMb made every model look "too big" on a busy
     // phone (and on the emulator), disabling Download and blocking offline AI.
     const tooBig = ram && meta.minRamMb > ram;
     const row = document.createElement("div");
-    row.className = "model-card" + (loaded ? " current" : "") + (downloading ? " downloading" : "");
+    row.className = "model-card" + (loaded ? " current" : "") + (downloading ? " downloading" : "") + (paused ? " paused" : "");
     row.dataset.model = file;
     const chips = [
       '<span class="model-chip ok">Chat</span>',
       meta.quant ? '<span class="model-chip">' + escapeHtml(meta.quant) + '</span>' : "",
       '<span class="model-chip">' + nativeSizeChip(meta.bytes) + '</span>',
       downloaded ? '<span class="model-chip hot">Downloaded</span>' : "",
+      paused ? '<span class="model-chip hot">Paused · ' + escapeHtml(fmtBytes(partial)) + '</span>' : "",
       tooBig ? '<span class="model-chip hot">RAM কম হতে পারে</span>' : "",
     ].filter(Boolean).join("");
     const actions = downloading
-      ? '<button class="model-btn cancel" data-native-cancel="' + escapeHtml(file) + '">Cancel</button>'
-      : '<button class="model-btn ' + (downloaded ? "" : "primary") + '" data-native-download="' + escapeHtml(file) + '">' + (downloaded ? "Re-download" : "Download") + '</button>' +
-        (downloaded ? '<button class="model-btn primary" data-native-use="' + escapeHtml(file) + '">' + (loaded ? "Loaded ✓" : "Use") + '</button>' : "") +
-        (downloaded ? '<button class="model-btn cancel" data-native-delete="' + escapeHtml(file) + '">Delete</button>' : "");
+      ? '<button class="model-btn" data-native-pause="' + escapeHtml(file) + '">Pause</button>' +
+        '<button class="model-btn cancel" data-native-cancel="' + escapeHtml(file) + '">Cancel</button>'
+      : (paused
+        ? '<button class="model-btn primary" data-native-download="' + escapeHtml(file) + '">Resume</button>' +
+          '<button class="model-btn cancel" data-native-discard="' + escapeHtml(file) + '">Discard</button>'
+        : '<button class="model-btn ' + (downloaded ? "" : "primary") + '" data-native-download="' + escapeHtml(file) + '">' + (downloaded ? "Re-download" : "Download") + '</button>' +
+          (downloaded ? '<button class="model-btn primary" data-native-use="' + escapeHtml(file) + '">' + (loaded ? "Loaded ✓" : "Use") + '</button>' : "") +
+          (downloaded ? '<button class="model-btn cancel" data-native-delete="' + escapeHtml(file) + '">Delete</button>' : ""));
     row.innerHTML =
       '<div class="model-card-top">' +
         '<div class="model-avatar">🧠</div>' +
@@ -2573,6 +2601,15 @@ function renderNativeHub() {
         '<div class="model-progress-row"><span class="model-progress-text">ডাউনলোড শুরু হচ্ছে…</span><span class="model-progress-pct"></span></div>' +
       '</div>';
     box.appendChild(row);
+    if (paused) {
+      const ratio = meta.bytes ? Math.min(1, partial / meta.bytes) : 0;
+      const barEl = row.querySelector(".model-progress-bar > span");
+      const pctEl = row.querySelector(".model-progress-pct");
+      const labelEl = row.querySelector(".model-progress-text");
+      if (barEl) barEl.style.width = Math.round(ratio * 100) + "%";
+      if (pctEl) pctEl.textContent = Math.round(ratio * 100) + "%";
+      if (labelEl) labelEl.textContent = "Paused — " + fmtBytes(partial) + " / " + fmtBytes(meta.bytes);
+    }
   };
   if (downloaded.length) section("Downloaded");
   downloaded.forEach(card);
@@ -2594,6 +2631,12 @@ function renderNativeHub() {
   box.querySelectorAll("[data-native-cancel]").forEach((btn) => {
     btn.addEventListener("click", () => cancelNativeDownload(btn.dataset.nativeCancel));
   });
+  box.querySelectorAll("[data-native-pause]").forEach((btn) => {
+    btn.addEventListener("click", () => pauseNativeDownload(btn.dataset.nativePause));
+  });
+  box.querySelectorAll("[data-native-discard]").forEach((btn) => {
+    btn.addEventListener("click", () => discardNativePartial(btn.dataset.nativeDiscard));
+  });
   box.querySelectorAll("[data-native-use]").forEach((btn) => {
     btn.addEventListener("click", () => useNativeModel(btn.dataset.nativeUse));
   });
@@ -2608,8 +2651,13 @@ async function downloadNativeModel(file) {
   if (_nativeHubBusy) { alert("একটি ডাউনলোড চলছে — শেষ হওয়া পর্যন্ত অপেক্ষা করুন।"); return; }
   _nativeHubBusy = true;
   _nativeDownloadName = file;
+  let lastReceived = Number(NATIVE_PARTIALS[file]) || 0;
+  delete NATIVE_PARTIALS[file];
   renderNativeHub();
-  nativeProgress(0, "মডেল ডাউনলোড হচ্ছে… (" + Math.round(meta.bytes / 1048576) + " MB) — Wi-Fi ব্যবহার করুন। অ্যাপ ছেড়ে গেলেও ডাউনলোড চলবে।");
+  // One progress line at a time: the card owns it during a download.
+  setNativeGlobalProgressVisible(false);
+  let finalRatio = 0;
+  let finalText = "";
   let listener = null;
   const cardFor = () => document.querySelector('[data-model="' + (window.CSS && CSS.escape ? CSS.escape(file) : file) + '"]');
   try {
@@ -2617,9 +2665,9 @@ async function downloadNativeModel(file) {
       if (!ev || ev.name !== file) return;
       const received = Number(ev.received) || 0;
       const total = Number(ev.total) || meta.bytes;
+      lastReceived = received;
       const ratio = total ? Math.min(1, received / total) : 0;
       const text = ev.text || (fmtBytes(received) + " / " + fmtBytes(total));
-      nativeProgress(ratio, text);
       const card = cardFor();
       if (card) {
         const bar = card.querySelector(".model-progress-bar > span");
@@ -2627,22 +2675,55 @@ async function downloadNativeModel(file) {
         const label = card.querySelector(".model-progress-text");
         if (bar) bar.style.width = Math.round(ratio * 100) + "%";
         if (pct) pct.textContent = Math.round(ratio * 100) + "%";
-        if (label && !ev.text) label.textContent = fmtBytes(received) + " / " + fmtBytes(total);
-        else if (label && ev.text) label.textContent = ev.text;
+        if (label) label.textContent = text;
       }
     });
-    await plugin.downloadModel({ url: meta.url, name: file });
-    nativeProgress(1, "✓ ডাউনলোড সম্পন্ন — এখন \"Use\" চাপুন বা Chat-এ Offline AI বেছে নিন।");
-    await refreshNativeModels();
+    const res = await plugin.downloadModel({ url: meta.url, name: file });
+    if (res && res.paused) {
+      // Paused by the user: .part stays on disk; the card now offers Resume
+      // from exactly this byte. Global bar stays hidden (card shows it all).
+      const received = Number(res.received) || lastReceived;
+      NATIVE_PARTIALS[file] = received;
+      finalRatio = meta.bytes ? received / meta.bytes : 0;
+      finalText = "⏸ ডাউনলোড pause হয়েছে — Resume চাপলে এখান থেকেই শুরু হবে।";
+    } else {
+      finalRatio = 1;
+      finalText = "✓ ডাউনলোড সম্পন্ন — এখন \"Use\" চাপুন বা Chat-এ Offline AI বেছে নিন।";
+      await refreshNativeModels();
+    }
   } catch (e) {
     const msg = String((e && e.message) || e);
-    nativeProgress(0, /cancelled/i.test(msg) ? "ডাউনলোড বাতিল হয়েছে — আগের অংশ রেখে দেওয়া হয়েছে, আবার চালু করলে সেখান থেকেই শুরু হবে।" : "ডাউনলোড ব্যর্থ: " + msg);
+    // Cancel/failure keep the partial file: the card turns into Resume.
+    if (lastReceived > 0) NATIVE_PARTIALS[file] = lastReceived;
+    finalRatio = meta.bytes ? lastReceived / meta.bytes : 0;
+    finalText = /cancelled/i.test(msg)
+      ? "ডাউনলোড বন্ধ হয়েছে — আগের অংশ রেখে দেওয়া হয়েছে, Resume চাপলে সেখান থেকেই শুরু হবে।"
+      : "ডাউনলোড ব্যর্থ: " + msg + " — আবার চাপলে যেখানে থেমেছিল সেখান থেকে শুরু হবে।";
   } finally {
     if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
     _nativeHubBusy = false;
     _nativeDownloadName = "";
+    if (!(Number(NATIVE_PARTIALS[file]) > 0)) {
+      setNativeGlobalProgressVisible(true);
+      nativeProgress(finalRatio, finalText);
+    }
     renderNativeHub();
   }
+}
+async function pauseNativeDownload(file) {
+  const plugin = nativeLlamaPlugin();
+  if (!plugin || typeof plugin.pauseDownload !== "function") return;
+  try { await plugin.pauseDownload({ name: file }); } catch (e) {}
+}
+async function discardNativePartial(file) {
+  const plugin = nativeLlamaPlugin();
+  if (!plugin) return;
+  if (!confirm("Partial ডাউনলোডটি মুছে ফেলবেন? আবার শুরু থেকে ডাউনলোড হবে।")) return;
+  try { if (typeof plugin.discardPartial === "function") await plugin.discardPartial({ name: file }); } catch (e) {}
+  delete NATIVE_PARTIALS[file];
+  setNativeGlobalProgressVisible(true);
+  nativeProgress(0, "Partial ডাউনলোড মুছে ফেলা হয়েছে।");
+  renderNativeHub();
 }
 async function cancelNativeDownload(file) {
   const plugin = nativeLlamaPlugin();

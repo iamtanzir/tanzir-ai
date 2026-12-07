@@ -1709,7 +1709,7 @@ input[type="range"]::-moz-range-thumb {
 .model-btn.cancel { background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.4); color: #fca5a5; }
 .model-btn:disabled { opacity: 0.45; cursor: default; }
 .model-progress { margin-top: 8px; display: none; }
-.model-card.downloading .model-progress { display: block; }
+.model-card.downloading .model-progress, .model-card.paused .model-progress { display: block; }
 .model-progress-bar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .model-progress-bar > span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #f97316, #ec4899); }
 .model-progress-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 10.5px; color: #94a3b8; }

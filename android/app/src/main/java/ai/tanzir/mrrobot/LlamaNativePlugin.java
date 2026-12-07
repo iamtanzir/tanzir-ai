@@ -71,6 +71,7 @@ public class LlamaNativePlugin extends Plugin {
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static final Map<String, AtomicBoolean> DOWNLOAD_CANCEL = new ConcurrentHashMap<>();
+    private static final Map<String, AtomicBoolean> DOWNLOAD_PAUSE = new ConcurrentHashMap<>();
 
     private volatile long modelHandle = 0L;
     private volatile String loadedModel = "";
@@ -164,7 +165,9 @@ public class LlamaNativePlugin extends Plugin {
             return;
         }
         final AtomicBoolean cancel = new AtomicBoolean(false);
+        final AtomicBoolean pause = new AtomicBoolean(false);
         DOWNLOAD_CANCEL.put(name, cancel);
+        DOWNLOAD_PAUSE.put(name, pause);
         call.setKeepAlive(true);
         WORKER.execute(() -> {
             File target = new File(modelsDir(), name);
@@ -177,6 +180,8 @@ public class LlamaNativePlugin extends Plugin {
                     part.exists() && part.length() > 0 ? "আগের ডাউনলোড থেকে রিজিউম হচ্ছে…" : "মডেল ডাউনলোড শুরু হচ্ছে…");
                 for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                     if (cancel.get()) throw new IllegalStateException("cancelled");
+                    if (pause.get()) { resolvePaused(call, name); return; }
+                    boolean pausedHit = false;
                     HttpURLConnection conn = null;
                     try {
                         long have = part.exists() ? part.length() : 0;
@@ -213,6 +218,7 @@ public class LlamaNativePlugin extends Plugin {
                             int n;
                             while ((n = in.read(buf)) > 0) {
                                 if (cancel.get()) throw new IllegalStateException("cancelled");
+                                if (pause.get()) { pausedHit = true; break; }
                                 out.write(buf, 0, n);
                                 done += n;
                                 long now = System.currentTimeMillis();
@@ -224,6 +230,7 @@ public class LlamaNativePlugin extends Plugin {
                             out.flush();
                             out.getFD().sync();
                         }
+                        if (pausedHit) { resolvePaused(call, name); return; }
                         if (total > 0 && part.length() < total) {
                             throw new IllegalStateException("সংযোগ বিচ্ছিন্ন হয়েছে");
                         }
@@ -231,6 +238,7 @@ public class LlamaNativePlugin extends Plugin {
                         break;
                     } catch (Exception e) {
                         lastError = e;
+                        if (pause.get()) { resolvePaused(call, name); return; }
                         if (cancel.get()) throw e;
                         notifyProgress(name, part.exists() ? part.length() : 0, 0,
                             "সংযোগ সমস্যা — রিট্রাই " + attempt + "/" + maxAttempts + "…");
@@ -276,6 +284,7 @@ public class LlamaNativePlugin extends Plugin {
                 }
             } finally {
                 DOWNLOAD_CANCEL.remove(name);
+                DOWNLOAD_PAUSE.remove(name);
                 ModelDownloadService.stop(getContext());
             }
         });
@@ -295,6 +304,63 @@ public class LlamaNativePlugin extends Plugin {
             ModelDownloadService.update(getContext(), "Mr.Robot", label, percent);
         } catch (Exception ignored) {
         }
+    }
+
+    // Pausing keeps the .part file exactly where it stopped; the next
+    // downloadModel() call continues from there with a Range request.
+    private void resolvePaused(PluginCall call, String name) {
+        File part = new File(modelsDir(), name + ".part");
+        long received = part.exists() ? part.length() : 0;
+        notifyProgress(name, received, 0, "⏸ ডাউনলোড pause হয়েছে — Resume চাপলে এখান থেকেই শুরু হবে");
+        JSObject ret = new JSObject();
+        ret.put("paused", true);
+        ret.put("name", name);
+        ret.put("received", received);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void pauseDownload(PluginCall call) {
+        String name = safeName(call.getString("name"));
+        AtomicBoolean flag = DOWNLOAD_PAUSE.get(name);
+        if (flag != null) flag.set(true);
+        call.resolve();
+    }
+
+    // Discard a paused/partial download entirely (.part deleted).
+    @PluginMethod
+    public void discardPartial(PluginCall call) {
+        String name = safeName(call.getString("name"));
+        File part = new File(modelsDir(), name + ".part");
+        AtomicBoolean flag = DOWNLOAD_PAUSE.get(name);
+        if (flag != null) flag.set(true);
+        AtomicBoolean cancelFlag = DOWNLOAD_CANCEL.get(name);
+        if (cancelFlag != null) cancelFlag.set(true);
+        JSObject ret = new JSObject();
+        ret.put("discarded", part.exists() && part.delete());
+        call.resolve(ret);
+    }
+
+    // Partial (.part) downloads on disk, so the hub can offer Resume after
+    // an app restart instead of a fresh Download.
+    @PluginMethod
+    public void listPartials(PluginCall call) {
+        JSArray arr = new JSArray();
+        File[] files = modelsDir().listFiles();
+        if (files != null) {
+            for (File f : files) {
+                String fn = f.getName();
+                if (fn.endsWith(".part") && f.length() > 0) {
+                    JSObject o = new JSObject();
+                    o.put("name", fn.substring(0, fn.length() - ".part".length()));
+                    o.put("received", f.length());
+                    arr.put(o);
+                }
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("partials", arr);
+        call.resolve(ret);
     }
 
     @PluginMethod

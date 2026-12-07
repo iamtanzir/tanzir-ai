@@ -4,7 +4,23 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.39 — 07 Dec 2026 (current stable)
+## v1.1.40 — 07 Dec 2026 (current stable)
+
+- ⏸ **Model downloads can be paused and resumed** (Settings → Offline AI) —
+  the downloading card now has **Pause** and **Cancel** buttons. Pausing (or
+  a dropped connection, or closing the app) keeps the partial `.part` file;
+  the card turns into a paused state with its progress filled in and a
+  **Resume** button that continues from exactly that byte (HTTP Range), plus
+  **Discard** to delete the partial file. Verified on-device: pause →
+  app restart → Resume card → complete.
+- 🧹 **One progress line, not two** — model downloads previously updated
+  both the card bar and the global bar at the hub bottom, with different
+  gradients/widths and duplicated text. During a download (and while
+  paused) only the card line is shown now; the global bar is reserved for
+  load/import status messages.
+- 🛠️ Service worker cache: `tanzir-ai-v44`.
+
+## v1.1.39 — 07 Dec 2026
 
 - 🔤 **Bengali offline answers no longer come out broken** — streamed token
   pieces could split a multi-byte Bengali character across two tokens, and
