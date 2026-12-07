@@ -17,6 +17,8 @@ const release = json("version.json");
 const app = read("app.js");
 const html = read("index.html");
 const sw = read("sw.js");
+const tauriConf = json("desktop/src-tauri/tauri.conf.json");
+const cargoToml = read("desktop/src-tauri/Cargo.toml");
 const readme = read("README.md");
 const changelog = read("CHANGELOG.md");
 
@@ -32,6 +34,8 @@ add("sw.js APP_VERSION", (sw.match(/const APP_VERSION\s*=\s*"([^"]+)"/) || [])[1
 add("index.html meta application-version", (html.match(/<meta name="application-version" content="([^"]+)"/) || [])[1]);
 add("index.html sidebar version", (html.match(/<span id="appVersion">([^<]+)<\/span>/) || [])[1]);
 add("index.html developer version", (html.match(/<span id="devVersion">([^<]+)<\/span>/) || [])[1]);
+add("tauri.conf.json version", tauriConf.version);
+add("Cargo.toml package version", (cargoToml.match(/^version\s*=\s*"([^"]+)"/m) || [])[1]);
 // NOTE: README intentionally carries NO version number. Versions live in the
 // app files above and in GitHub tags/releases (branch/tag switcher); the
 // README badges read the latest release tag dynamically. Guard that policy:

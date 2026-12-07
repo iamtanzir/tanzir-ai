@@ -58,6 +58,8 @@ replaceAllLiteral("sw.js", 'const APP_VERSION = "' + oldVersion + '"', 'const AP
 replaceRegex("sw.js", /const CACHE\s*=\s*"tanzir-ai-v\d+"/, 'const CACHE = "' + newSwCache + '"');
 replaceAllLiteral("app.js", 'const APP_VERSION = "' + oldVersion + '"', 'const APP_VERSION = "' + newVersion + '"');
 replaceRegex("app.js", /const APP_RELEASE_DATE = "[^"]*"/, 'const APP_RELEASE_DATE = "' + releaseShort + '"');
+replaceAllLiteral("desktop/src-tauri/tauri.conf.json", '"version": "' + oldVersion + '"', '"version": "' + newVersion + '"');
+replaceRegex("desktop/src-tauri/Cargo.toml", /^version\s*=\s*"[^"]+"/m, 'version = "' + newVersion + '"');
 replaceAllLiteral("index.html", oldVersion, newVersion);
 replaceRegex("index.html", /<span id="appReleaseDate">[^<]*<\/span>/, '<span id="appReleaseDate">' + releaseShort + '</span>');
 replaceRegex("index.html", /<span id="devReleaseDate">[^<]*<\/span>/, '<span id="devReleaseDate">' + releaseShort + '</span>');
