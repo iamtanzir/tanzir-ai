@@ -1,5 +1,9 @@
 # 📱 Google Play Store — upload guide
 
+> Uploading to **other stores too** (Amazon, Samsung, Huawei, F-Droid,
+> APKPure…)? Start from [`store/STORES.md`](store/STORES.md) — per-store
+> file choices and steps, same release files.
+
 Everything technical is already prepared. The only steps that **only you**
 can do are the Google-account ones (developer account, payment, identity
 verification) — the app bundle, permissions and policy answers below are

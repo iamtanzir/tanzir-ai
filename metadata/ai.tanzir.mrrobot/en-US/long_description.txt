@@ -1,0 +1,12 @@
+Mr.Robot by Tanzir is a Bengali-first AI chat console that works with or without internet.
+
+- FREE AI WITHOUT A KEY: FLM Free works instantly — no signup, no API key. Plus OpenCode Zen free models and 30+ providers (Gemini, Groq, OpenRouter, Agnes and more) with your own keys stored only on your device.
+- OFFLINE AI ON YOUR PHONE: download a GGUF model once (Settings → Offline AI) and chat fully offline with the built-in llama.cpp engine — no WebGPU or server needed. Model downloads pause/resume and continue in the background.
+- SAME CHAT, ANY MODEL: switch between offline and online AI in the middle of a conversation; history stays on your device.
+- LOCAL-FIRST & PRIVATE: chats, keys and settings live only on your device. Themes, voice (Bengali TTS), file/image attachments where supported, and a Learn button that remembers your corrections.
+
+Bengali text renders correctly on every device with the bundled Noto Sans Bengali font, online or offline.
+
+Free and open source under GPL-3.0.
+Source: https://github.com/iamtanzir/tanzir-ai
+Support the developer: https://www.supportkori.com/tanzirahmed

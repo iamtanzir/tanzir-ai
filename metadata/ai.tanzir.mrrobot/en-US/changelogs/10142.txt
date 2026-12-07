@@ -1,0 +1,1 @@
+Stale web UI fixed — the app now checks for a new service worker on load and reloads itself once when the new bundle takes control, so an open web/PWA tab never stays on the previous release's UI.
