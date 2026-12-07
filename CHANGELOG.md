@@ -4,7 +4,18 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.42 — 07 Dec 2026 (current stable)
+## v1.1.43 — 07 Dec 2026 (current stable)
+
+- 🐛 **OpenCode Zen chats no longer die with "Failed to fetch" on web** —
+  Zen's chat endpoint sends no CORS headers (verified live: the OPTIONS
+  preflight 404s), so browsers/WebViews can never call it directly; every
+  Zen chat failed before a byte was sent. Zen now fails over automatically
+  to the keyless FLM Free gateway with a clear notice in the bubble
+  ("browser থেকে সরাসরি কল allow করে না (CORS) — FLM Free দিয়ে উত্তর
+  দেওয়া হচ্ছে"). The model list still syncs live from Zen.
+- 🛠️ Service worker cache: `tanzir-ai-v47`.
+
+## v1.1.42 — 07 Dec 2026
 
 - 🐛 **Web update no longer leaves a stale UI on screen** — after a
   release, an already-open web/PWA tab could keep running the previous

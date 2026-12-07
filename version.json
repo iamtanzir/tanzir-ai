@@ -1,11 +1,11 @@
 {
-  "version": "1.1.42",
+  "version": "1.1.43",
   "channel": "Stable",
   "date": "2026-12-07",
   "released": "07 Dec 2026",
-  "note": "Stable release v1.1.42 — Web-এ update-এর পর পুরোনো UI আটকে থাকার bug ঠিক: নতুন version এলে page নিজে থেকেই নতুন bundle-এ reload হবে। Reload করুন।",
+  "note": "Stable release v1.1.43 — OpenCode Zen-এর CORS সমস্যা ঠিক: এখন FLM Free দিয়ে automatic উত্তর আসবে, \"Failed to fetch\" আর আসবে না। Reload করুন।",
   "notes": [
-    "🐛 Web/PWA-তে পুরোনো UI (যেমন সরানো Pause বাটন) আটকে থাকার সমস্যা ঠিক — নতুন service worker control নিলেই page auto-reload হবে।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v46)।"
+    "🐛 Web-এ OpenCode Zen chat-এর \"Failed to fetch\" (CORS) ঠিক করা হয়েছে — এখন FLM Free দিয়ে automatic উত্তর আসবে।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v47)।"
   ]
 }

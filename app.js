@@ -4,7 +4,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.42";
+const APP_VERSION = "1.1.43";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "07 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -26,7 +26,13 @@ const BUILTIN_PROVIDERS = {
     models:[{id:"auto",label:"Auto (free, no key)",ctx:64000,maxOut:8192,vision:false}]},
   opencode: { id:"opencode", label:"OpenCode Zen (FREE)", type:"openai", needsKey:true, auth:"bearer",
     endpoint:"https://opencode.ai/zen/v1/chat/completions",
-    hint:"opencode.ai/auth → API key (free models cost $0)",
+    // Zen's chat route sends no CORS headers (verified live: OPTIONS
+    // preflight 404s with no Access-Control-Allow-*), so browsers and
+    // WebViews can never call it directly — every chat died with
+    // "Failed to fetch". (/models works fine.) Route chats through the
+    // keyless FLM gateway instead, with a visible notice.
+    failover: "flm",
+    hint:"opencode.ai/auth → API key (free models cost $0). নোট: Zen-এর chat endpoint browser থেকে সরাসরি কল CORS-এ block হয়, তাই chat FLM Free দিয়ে উত্তর দেবে।",
     // Fallback only: the live /models list refreshes automatically (6h cache)
     // whenever OpenCode adds or renames a model, so no app update is needed.
     models:[
@@ -3378,7 +3384,9 @@ async function sendMessage() {
         console.warn("[failover] " + provider.id + " failed; retrying via " + fbId, primaryErr);
         const fbModel = (fb.models && fb.models[0] && fb.models[0].id) || "auto";
         accumulated = "";
-        fallbackNotice = "_(**" + provider.label + "** unavailable — answering via **" + fb.label + "**)_\n\n";
+        fallbackNotice = (primaryErr instanceof TypeError)
+          ? "_(**" + provider.label + "** browser থেকে সরাসরি কল allow করে না (CORS) — **" + fb.label + "** দিয়ে উত্তর দেওয়া হচ্ছে_)_\n\n"
+          : "_(**" + provider.label + "** unavailable — answering via **" + fb.label + "**)_\n\n";
         contentDiv.innerHTML = renderMarkdown(fallbackNotice);
         responseProvider = fb;
         responseModel = fbModel;
