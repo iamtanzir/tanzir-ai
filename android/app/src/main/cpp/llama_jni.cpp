@@ -168,13 +168,49 @@ jstring utf8_to_jstring(JNIEnv * env, const char * data, size_t len) {
     return env->NewString(utf16.data(), (jsize) utf16.size());
 }
 
+// Token pieces can split a multi-byte UTF-8 character across two tokens
+// (common for Bengali/Devanagari/emoji byte tokens). Converting each piece
+// on its own drops the split character — words come out broken. Buffer the
+// bytes and only emit complete sequences; the tail completes with the next
+// piece, and flush_sink() drains whatever remains at the end.
+std::string g_sink_pending;
+
+int utf8_complete_len(const std::string & s) {
+    size_t i = 0;
+    size_t complete = 0;
+    while (i < s.size()) {
+        unsigned char c = (unsigned char) s[i];
+        size_t need = (c < 0x80) ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 1;
+        if (i + need > s.size()) break;
+        i += need;
+        complete = i;
+    }
+    return (int) complete;
+}
+
 void call_sink(JNIEnv * env, jobject sink, const char * data, int len) {
     if (!sink || !data || len <= 0) return;
     if (!g_sink_on_token) cache_sink(env);
     if (!g_sink_on_token) return;
-    jstring js = utf8_to_jstring(env, data, (size_t) len);
+    g_sink_pending.append(data, (size_t) len);
+    int n = utf8_complete_len(g_sink_pending);
+    if (n <= 0) return;
+    jstring js = utf8_to_jstring(env, g_sink_pending.data(), (size_t) n);
+    g_sink_pending.erase(0, (size_t) n);
     env->CallVoidMethod(sink, g_sink_on_token, js);
     env->DeleteLocalRef(js);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+void flush_sink(JNIEnv * env, jobject sink) {
+    if (!sink || g_sink_pending.empty()) return;
+    if (!g_sink_on_token) cache_sink(env);
+    if (!g_sink_on_token) { g_sink_pending.clear(); return; }
+    jstring js = utf8_to_jstring(env, g_sink_pending.data(), g_sink_pending.size());
+    g_sink_pending.clear();
+    env->CallVoidMethod(sink, g_sink_on_token, js);
+    env->DeleteLocalRef(js);
+    if (env->ExceptionCheck()) env->ExceptionClear();
 }
 
 } // namespace
@@ -311,6 +347,7 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
     env->ReleaseStringUTFChars(prompt, cprompt);
 
     e->stop.store(false);
+    g_sink_pending.clear();
     std::string out;
     out.reserve(4096);
 
@@ -385,8 +422,9 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
     }
 
     llama_sampler_free(smpl);
+    flush_sink(env, sink);
     LOG_I("generated %zu bytes", out.size());
-    return env->NewStringUTF(out.c_str());
+    return utf8_to_jstring(env, out.data(), out.size());
 }
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM * /*vm*/, void * /*reserved*/) {

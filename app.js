@@ -4,7 +4,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.38";
+const APP_VERSION = "1.1.39";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "07 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";

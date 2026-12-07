@@ -1,15 +1,12 @@
 {
-  "version": "1.1.38",
+  "version": "1.1.39",
   "channel": "Stable",
   "date": "2026-12-07",
   "released": "07 Dec 2026",
-  "note": "Stable release v1.1.38 — আপডেট ডাউনলোড Pause/Resume করা যায়, Google Play build প্রস্তুত, আর sidebar বাটন device অনুযায়ী Install/Update/Uninstall দেখায়। Reload করুন।",
+  "note": "Stable release v1.1.39 — Offline বাংলা উত্তর আর ভাঙবে না (UTF-8 stream fix), Android CI-ও ঠিক করা হয়েছে। Reload করুন।",
   "notes": [
-    "⏸ আপডেট ডাউনলোড এখন Pause করে পরে ঠিক যেখান থেকে থেমেছিল সেখান থেকে Resume করা যায় — নেট গেলেও আবার শুরু থেকে নামবে না।",
-    "📱 Google Play-এর জন্য আলাদা build: Play থেকে install হলে update Play Store থেকেই আসবে (virus-scan সতর্কতা নয়)।",
-    "🔘 Sidebar বাটন এখন device auto-detect করে: browser-এ Install App, installed app-এ Update App।",
-    "🔤 Offline বাংলা: বাংলা লিখতে না-পারা মডেল হলে app এখন জানিয়ে দেয় এবং Qwen2.5 0.5B suggest করে।",
-    "🖥 Windows installer-এ Publisher এখন \"Tanzir Ahmed\" দেখাবে।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v42)।"
+    "🔤 Offline বাংলার অক্ষর ভাঙার bug ঠিক: token-এর মাঝখানে কাটা বাংলা অক্ষর এখন আর হারায় না — \"আমি বাংলায় কথা বলি\" হুবহু আসে।",
+    "🛠️ Android GitHub Actions (android.yml) এখন প্রতি tag-এ সফলভাবে APK বানায়।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v43)।"
   ]
 }

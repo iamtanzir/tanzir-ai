@@ -4,7 +4,24 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.38 — 07 Dec 2026 (current stable)
+## v1.1.39 — 07 Dec 2026 (current stable)
+
+- 🔤 **Bengali offline answers no longer come out broken** — streamed token
+  pieces could split a multi-byte Bengali character across two tokens, and
+  each piece was converted on its own, dropping bytes ("কি খবর" became
+  "কি বর, মি ৫না"). The native engine now buffers incomplete UTF-8
+  sequences until they complete, and returns the full text through the
+  same converter. Verified on-device: Bengali sentences now echo intact
+  ("আমি ভালো আছি, তুমি কেমন আছো?").
+- 🛠️ **Android CI fixed** — the `android.yml` workflow had been failing on
+  every tag since v1.1.36 from four stacked causes: the setup-android
+  action could no longer install its legacy package, `sdkmanager` was not
+  on the runner PATH, `scripts/fetch-llama-cpp.mjs` shadowed the global
+  `URL` class with its own const, and `gradlew` lacked the executable bit.
+  Tag builds now go green end-to-end and upload the debug APK artifact.
+- 🛠️ Service worker cache: `tanzir-ai-v43`.
+
+## v1.1.38 — 07 Dec 2026
 
 - ⏸ **Update downloads can be paused and resumed** — the update popup now
   has a Pause button. Pausing (or a dropped connection, or closing the app)
