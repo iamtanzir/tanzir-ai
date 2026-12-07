@@ -21,6 +21,14 @@
 
 ---
 
+## 📦 Releases
+
+- **Latest release:** [Releases ↗](https://github.com/iamtanzir/tanzir-ai/releases/latest) · **All versions & tags:** [Tags ↗](https://github.com/iamtanzir/tanzir-ai/tags)
+- **Download Android APK (latest):** [MrRobot.apk ↗](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk)
+- Use the **branch/tag switcher** at the top of this repository to view the code of any version. Full written changelog: [CHANGELOG.md](./CHANGELOG.md).
+
+---
+
 ## 📅 Release channel
 
 | | |
@@ -309,12 +317,6 @@ This regenerates `dist/app.bundle.js` and copies the app assets into `dist/`. Th
 | `Port 3000 is already in use` | Set `PORT=3001` or free the port. |
 | `/api/learn` returns `503 not-configured` | Expected on GitHub Pages/static hosts. On Vercel add `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`, or `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`, then redeploy. |
 | Cloud “Learn” sync is on but empty | Run the schema SQL once (`db/turso-schema.sql` or `supabase/schema.sql`) and confirm `/api/health` shows the backend name. Corrections still work locally regardless. |
-
----
-
-## 🗓️ Changelog & releases
-
-Version history is kept in **GitHub Tags / Releases** — use the branch/tag switcher at the top of this repository (or open [Releases](https://github.com/iamtanzir/tanzir-ai/releases) / [Tags](https://github.com/iamtanzir/tanzir-ai/tags)) to view the code and release notes of any version. The full written changelog stays in [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
