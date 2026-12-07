@@ -14,7 +14,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 const TAG = "v1.1.1";
-const URL = `https://github.com/ggml-org/llama.cpp/archive/refs/tags/${TAG}.tar.gz`;
+// Named TARBALL_URL, not URL: a const URL here shadows the global URL class
+// and breaks `new URL(import.meta.url)` below (every CI run died on this).
+const TARBALL_URL = `https://github.com/ggml-org/llama.cpp/archive/refs/tags/${TAG}.tar.gz`;
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
 const cppDir = path.join(root, "android", "app", "src", "main", "cpp");
@@ -52,7 +54,7 @@ async function download(url, file) {
 
 if (!fs.existsSync(tarball) || force) {
   console.log(`Downloading llama.cpp ${TAG}…`);
-  await download(URL, tarball);
+  await download(TARBALL_URL, tarball);
 }
 
 console.log("Extracting…");
