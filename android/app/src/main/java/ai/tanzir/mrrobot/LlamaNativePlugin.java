@@ -53,13 +53,19 @@ public class LlamaNativePlugin extends Plugin {
         void onToken(String piece);
     }
 
+    /** Reports how much of the prompt has been prefilled. */
+    public interface ProgressSink {
+        void onProgress(int done, int total);
+    }
+
     // ---- native bridge ----------------------------------------------------
     private static native long nativeLoadModel(String path, int nCtx, int nThreads, int nBatch);
     private static native void nativeFreeModel(long handle);
     private static native void nativeStop(long handle);
     private static native String nativeGenerate(long handle, String prompt, int maxTokens,
                                                 float temperature, float topP, int topK,
-                                                float repeatPenalty, int seed, TokenSink sink);
+                                                float repeatPenalty, int seed, TokenSink sink,
+                                                ProgressSink progress);
     private static native String nativeModelInfo(long handle);
     private static native String nativeChatTemplate(long handle, String messages, boolean addAssistant);
 
@@ -544,6 +550,11 @@ public class LlamaNativePlugin extends Plugin {
                     synchronized (streamed) { streamed.append(piece); }
                     synchronized (pending) { pending.append(piece); }
                     flush.accept(false);
+                }, (done, total) -> {
+                    JSObject ev = new JSObject();
+                    ev.put("done", done);
+                    ev.put("total", total);
+                    notifyListeners("progress", ev);
                 });
                 flush.accept(true);
                 JSObject ret = new JSObject();

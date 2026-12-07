@@ -4,7 +4,37 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.36 — 06 Dec 2026 (current stable)
+## v1.1.37 — 07 Dec 2026 (current stable)
+
+- 🧠 **Offline AI actually answers now** — the app no longer depends on any
+  CDN: `marked` and DOMPurify are bundled into the app bundle and all UI fonts
+  (Space Grotesk, JetBrains Mono, Orbitron) ship inside the APK. Previously
+  the CDN scripts blocked loading with no internet, leaving a blank screen.
+  On-device chats also use a short system prompt and only the recent turns,
+  prefill shows a live percentage, and failed/empty turns are never replayed
+  to the model.
+- 🔄 **Switch provider/model any time, in the same conversation** — history
+  is now stored per device, not per provider/API key (old chats are migrated
+  automatically). You can continue one chat from offline AI to FLM Free,
+  OpenCode Zen or any keyed provider and back — even mid-generation, which
+  stops cleanly and keeps the partial answer in that chat.
+- 📦 **Model hub shows every installable model** — the curated built-ins
+  (SmolLM2 360M, Qwen2.5 0.5B, Llama 3.2 1B) are merged with the live
+  Hugging Face LlamaPal list instead of being hidden by it, and the RAM
+  warning now uses total RAM so Download is no longer wrongly disabled.
+- 🔤 **Bengali font stack fixed** — the bundled Noto Sans Bengali is first in
+  `--ui`/`--mono`, so Bengali always uses it (no more system-font word
+  splitting) while Latin falls through to the bundled UI fonts.
+- 🧹 **CSS deduplicated** — a full audit found and merged every duplicate
+  selector block (mobile `.send-btn`/`.hamburger`/`.mobile-brand`, `.msg`,
+  `*`), removed dead rules, and added the missing `.conn-*` /
+  `.model-progress-*` / boot-loader styles. Verified: 0 duplicate selector
+  groups and no horizontal overflow at 393px.
+- 🗑️ **Puter removed completely**, including its content-security-policy
+  allowances.
+- 🛠️ Service worker cache: `tanzir-ai-v41`.
+
+## v1.1.36 — 06 Dec 2026
 
 - 🔤 **Bengali text renders correctly on every phone** — Noto Sans Bengali
   (SIL OFL) is bundled and used for Bengali glyphs in both the UI and the

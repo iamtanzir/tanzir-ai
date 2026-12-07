@@ -112,7 +112,10 @@ const server = http.createServer((req, res) => {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-  res.setHeader("Content-Security-Policy", "default-src 'self' https://*.puter.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://*.puter.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; worker-src 'self' blob:; connect-src 'self' https: http: wss:;");
+  // Everything the app needs is served from our own origin: the fonts and the
+  // markdown/sanitiser libraries are bundled, so no CDN or third-party script
+  // host is allowed here anymore.
+  res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; worker-src 'self' blob:; connect-src 'self' https: http: wss:;");
 
   let urlPath;
   try {

@@ -1,7 +1,12 @@
 /* Tanzir AI — multi-provider chat (OpenAI-compatible + Anthropic) */
-const APP_VERSION = "1.1.36";
+// Markdown + sanitising are bundled locally, never fetched from a CDN: with no
+// network the old CDN <script> tags blocked parsing and left the app blank.
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+
+const APP_VERSION = "1.1.37";
 const APP_CHANNEL = "Stable";
-const APP_RELEASE_DATE = "06 Dec 2026";
+const APP_RELEASE_DATE = "07 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
 const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -580,11 +585,75 @@ async function hashStr(str) {
   return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
 async function getProfileId() {
-  const providers = allProviders();
-  const p = providers[state.provider];
-  const key = p?.needsKey ? getApiKey(state.provider) : "";
-  const scope = state.provider + "::" + key + "::" + getBrowserId();
-  return await hashStr(scope);
+  // History belongs to this browser/device, never to the selected provider or
+  // API key: the user must be able to continue the same conversation after
+  // switching between offline AI and any online model.
+  return await hashStr("mrrobot::" + getBrowserId());
+}
+
+// One-time migration from the old provider-scoped history (1.1.36 and older).
+// Old layout: tanzirai:idx:<profileHash> + tanzirai:conv:<profileHash>:<id>
+// New layout: tanzirai:idx:<deviceHash> + tanzirai:conv:<deviceHash>:<id>
+const PROFILE_SCOPE_MIGRATION_KEY = STORAGE_PREFIX + "profileScopeV2";
+async function migrateConversationScope() {
+  try {
+    if (localStorage.getItem(PROFILE_SCOPE_MIGRATION_KEY)) return;
+    const db = window.tanzirDB;
+    if (!db || typeof db.keys !== "function") return;
+    const target = await hashStr("mrrobot::" + getBrowserId());
+    const idxPrefix = STORAGE_PREFIX + "idx:";
+    const convPrefix = STORAGE_PREFIX + "conv:";
+    const keys = await db.keys();
+    const oldIndexes = keys.filter((k) => String(k).startsWith(idxPrefix) && String(k).slice(idxPrefix.length) !== target);
+    if (!oldIndexes.length) {
+      localStorage.setItem(PROFILE_SCOPE_MIGRATION_KEY, "1");
+      return;
+    }
+    const targetIndexKey = idxPrefix + target;
+    const existing = (await db.get(targetIndexKey)) || [];
+    const byId = new Map((Array.isArray(existing) ? existing : []).filter((e) => e && e.id).map((e) => [e.id, e]));
+    const staleConvKeys = [];
+    const oldProfiles = new Set();
+    for (const idxKey of oldIndexes) {
+      const oldProfile = String(idxKey).slice(idxPrefix.length);
+      oldProfiles.add(oldProfile);
+      const list = await db.get(idxKey);
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        if (!entry || !entry.id) continue;
+        const oldConvKey = convPrefix + oldProfile + ":" + entry.id;
+        let conv = null;
+        try { conv = await db.get(oldConvKey); } catch (e) { conv = null; }
+        if (!conv || !Array.isArray(conv.messages)) { staleConvKeys.push(oldConvKey); continue; }
+        const prev = byId.get(entry.id);
+        const newer = !prev || Number(conv.updatedAt || 0) >= Number(prev.updatedAt || 0);
+        if (newer) {
+          await db.set(convPrefix + target + ":" + entry.id, conv);
+          byId.set(entry.id, { id: conv.id, title: conv.title, updatedAt: conv.updatedAt, provider: conv.provider });
+        }
+        staleConvKeys.push(oldConvKey);
+      }
+    }
+    const merged = Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    await db.set(targetIndexKey, merged);
+    for (const key of staleConvKeys) { try { await db.del(key); } catch (e) {} }
+    for (const key of oldIndexes) { try { await db.del(key); } catch (e) {} }
+    // Learned corrections carry the old profile id in their value: re-assign
+    // them so the Learn data survives the scoped-history change.
+    const evoPrefix = "evolution_";
+    for (const key of keys.filter((k) => String(k).startsWith(evoPrefix))) {
+      try {
+        const item = await db.get(key);
+        if (item && oldProfiles.has(String(item.profileId || ""))) {
+          item.profileId = target;
+          await db.set(key, item);
+        }
+      } catch (e) {}
+    }
+    localStorage.setItem(PROFILE_SCOPE_MIGRATION_KEY, "1");
+  } catch (e) {
+    console.warn("History migration skipped:", e);
+  }
 }
 // Dynamic storage keys (profile-scoped)
 function INDEX_KEY() { return STORAGE_PREFIX + "idx:" + state._profileId; }
@@ -1023,8 +1092,8 @@ async function openConversation(id) {
   stopSpeaking();
   clearAttachment();
   state.current = conv; state.currentId = id;
-  state.provider = conv.provider || state.provider;
-  state.model = conv.model || state.model;
+  // Deliberately keep the selected provider/model: a conversation is not tied
+  // to one provider, so the user can switch offline ⇄ online mid-chat.
   populateProviders(); populateModels(); updateApiKeyRow();
   renderMessages(); renderConvList();
   updateMicTitle();
@@ -1367,11 +1436,11 @@ function appendMessageDOM(role, content, images, reasoning) {
     });
   }
 
-  // Puter file parts → filename chip
+  // File content parts → filename chip
   if (Array.isArray(content)) {
     content.forEach((part) => {
       if (!part || typeof part === "string" || part.type !== "file") return;
-      const path = part.puter_path || part.name || part.file_name || "attachment";
+      const path = part.file_name || part.name || "attachment";
       const name = String(path).split(/[\\/]/).pop();
       const chip = document.createElement("span");
       chip.className = "file-chip";
@@ -1418,8 +1487,8 @@ function providerSupportsImages(provider) {
   return null;
 }
 
-// Per-model capability: a provider may offer both vision and text-only models
-// (e.g. Puter's DeepSeek Chat). An explicit model flag wins over the provider flag.
+// Per-model capability: a provider may offer both vision and text-only models.
+// An explicit model flag wins over the provider flag.
 function modelSupportsImages(provider, modelId) {
   if (!provider) return false;
   const models = getProviderModels(provider.id);
@@ -1466,6 +1535,25 @@ function remapSystemRuntime(apiMessages, provider, modelId) {
     if (idx === -1) return m;
     return { ...m, content: m.content.slice(0, idx) + replacement };
   });
+}
+// On-device models have a small context window and a slow prefill. The full
+// cloud-oriented system prompt (identity rules + greeting rules + the whole
+// corrections list) can be 700+ tokens; decoding it first made the first token
+// take a minute on phones and tripped the 90s watchdog. This compact prompt
+// keeps the same behaviour but is ~15× shorter.
+function onDeviceSystemPrompt(provider, modelId, learned) {
+  let prompt = "You are তানজীর (Tanzir), a helpful AI assistant created by Tanzir Ahmed. " +
+    "Reply in the user's language (Bengali or English), in clear Markdown when useful. " +
+    "Be direct and concise. Do not greet again in a continuing conversation. " +
+    "Never split a word across scripts.";
+  const lines = (Array.isArray(learned) ? learned : []).slice(-3).map((item) => {
+    const topic = String(item && item.topic || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    const correction = String(item && item.correction || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!correction) return "";
+    return topic ? `- "${topic}": ${correction}` : `- ${correction}`;
+  }).filter(Boolean);
+  if (lines.length) prompt += "\n\nRemember these user corrections:\n" + lines.join("\n");
+  return prompt + runtimeContextBlock(provider, modelId);
 }
 // Automatic free-gateway failover is for transient outages only. Bad keys,
 // bad request bodies and paid/quota errors should surface immediately instead
@@ -2285,7 +2373,18 @@ async function loadHfMobileCatalog(force) {
   }
 }
 function nativeCatalogAll() {
-  return NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG : NATIVE_CATALOG;
+  // Merge the live LlamaPal catalogue with the curated built-in models instead
+  // of replacing it. Previously a successful HF fetch hid Qwen2.5 0.5B and
+  // Llama 3.2 1B entirely, so users had no working "full" offline model to
+  // install — only tiny experimental ones.
+  const out = [];
+  const seen = new Set();
+  [...NATIVE_CATALOG, ...NATIVE_HF_CATALOG].forEach((m) => {
+    if (!m || !m.file || seen.has(m.file)) return;
+    seen.add(m.file);
+    out.push(m);
+  });
+  return out;
 }
 async function refreshNativeHub() {
   await refreshNativeModels();
@@ -2314,7 +2413,14 @@ function nativeCtxFor(file) {
 function nativeFamilyFor(file) {
   // Only the prompt format matters here; the stop tokens are detected by the
   // model's own end-of-generation token as well.
-  return /llama-?3|llama3/i.test(file) ? "llama3" : "chatml";
+  const f = String(file || "").toLowerCase();
+  if (/llama-?3|llama3/.test(f)) return "llama3";
+  if (/gemma/.test(f)) return "gemma";
+  if (/phi-?3|phi3|phi-?4/.test(f)) return "phi3";
+  if (/qwen|lfm|smol|chatml|yi-|internlm|deepseek|hermes|nous/.test(f)) return "chatml";
+  // Base/completion models (TinyStories and friends) have no chat template.
+  // Wrapping them in ChatML produced pure noise, so use a plain transcript.
+  return "plain";
 }
 function nativeModelList() {
   return Object.keys(NATIVE_MODELS).map((file) => ({
@@ -2414,12 +2520,15 @@ function renderNativeHub() {
     el.textContent = title;
     box.appendChild(el);
   };
-  const ram = Number(info.availMemMb) || Number(info.totalRamMb) || 0;
+  const ram = Number(info.totalRamMb) || Number(info.availMemMb) || 0;
   const card = (meta) => {
     const file = meta.file;
     const downloaded = !!NATIVE_MODELS[file];
     const loaded = _nativeLoadedModel === file;
     const downloading = _nativeDownloadName === file;
+    // Compatibility is advisory: judge against TOTAL RAM, never the currently
+    // free RAM. Using availMemMb made every model look "too big" on a busy
+    // phone (and on the emulator), disabling Download and blocking offline AI.
     const tooBig = ram && meta.minRamMb > ram;
     const row = document.createElement("div");
     row.className = "model-card" + (loaded ? " current" : "") + (downloading ? " downloading" : "");
@@ -2429,11 +2538,11 @@ function renderNativeHub() {
       meta.quant ? '<span class="model-chip">' + escapeHtml(meta.quant) + '</span>' : "",
       '<span class="model-chip">' + nativeSizeChip(meta.bytes) + '</span>',
       downloaded ? '<span class="model-chip hot">Downloaded</span>' : "",
-      tooBig ? '<span class="model-chip hot">RAM বেশি লাগবে</span>' : "",
+      tooBig ? '<span class="model-chip hot">RAM কম হতে পারে</span>' : "",
     ].filter(Boolean).join("");
     const actions = downloading
       ? '<button class="model-btn cancel" data-native-cancel="' + escapeHtml(file) + '">Cancel</button>'
-      : '<button class="model-btn ' + (downloaded ? "" : "primary") + '"' + (tooBig ? ' disabled title="ফোনের RAM যথেষ্ট নয়"' : "") + ' data-native-download="' + escapeHtml(file) + '">' + (downloaded ? "Re-download" : "Download") + '</button>' +
+      : '<button class="model-btn ' + (downloaded ? "" : "primary") + '" data-native-download="' + escapeHtml(file) + '">' + (downloaded ? "Re-download" : "Download") + '</button>' +
         (downloaded ? '<button class="model-btn primary" data-native-use="' + escapeHtml(file) + '">' + (loaded ? "Loaded ✓" : "Use") + '</button>' : "") +
         (downloaded ? '<button class="model-btn cancel" data-native-delete="' + escapeHtml(file) + '">Delete</button>' : "");
     row.innerHTML =
@@ -2608,21 +2717,43 @@ async function buildNativePrompt(messages, file) {
     }
   }
   const family = nativeFamilyFor(file);
+  const roleOf = (m) => (m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user"));
   let out = "";
   if (family === "llama3") {
     // Llama 3.x templates start with the BOS token; without it the model is
     // noticeably weaker and may not stop cleanly.
     out = "<|begin_of_text|>";
     messages.forEach((m) => {
-      const role = m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user");
-      out += "<|start_header_id|>" + role + "<|end_header_id|>\n\n" + text(m) + "<|eot_id|>";
+      out += "<|start_header_id|>" + roleOf(m) + "<|end_header_id|>\n\n" + text(m) + "<|eot_id|>";
     });
     out += "<|start_header_id|>assistant<|end_header_id|>\n\n";
     return out;
   }
+  if (family === "gemma") {
+    messages.forEach((m) => {
+      const role = m.role === "assistant" ? "model" : "user";
+      out += "<start_of_turn>" + role + "\n" + text(m) + "<end_of_turn>\n";
+    });
+    return out + "<start_of_turn>model\n";
+  }
+  if (family === "phi3") {
+    messages.forEach((m) => {
+      out += "<|" + roleOf(m) + "|>\n" + text(m) + "<|end|>\n";
+    });
+    return out + "<|assistant|>\n";
+  }
+  if (family === "plain") {
+    // Completion-style models: a readable transcript is the best we can do
+    // (and it is far better than ChatML markers they were never trained on).
+    messages.forEach((m) => {
+      const role = roleOf(m);
+      const label = role === "assistant" ? "Assistant" : (role === "system" ? "System" : "User");
+      out += label + ": " + text(m) + "\n\n";
+    });
+    return out + "Assistant:";
+  }
   messages.forEach((m) => {
-    const role = m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user");
-    out += "<|im_start|>" + role + "\n" + text(m) + "<|im_end|>\n";
+    out += "<|im_start|>" + roleOf(m) + "\n" + text(m) + "<|im_end|>\n";
   });
   out += "<|im_start|>assistant\n";
   return out;
@@ -2630,11 +2761,16 @@ async function buildNativePrompt(messages, file) {
 function nativeStopStrings(file) {
   // Common chat markers across families. The model's own end-of-generation
   // token is handled inside llama.cpp as well, so this only trims leftovers.
-  return [
+  const stops = [
     "<|im_end|>", "<|im_start|>", "<|eot_id|>", "<|start_header_id|>",
     "<|end_of_text|>", "<|endoftext|>", "<|end_of_turn|>", "<end_of_turn>",
     "<eos>", "</s>",
   ];
+  const family = nativeFamilyFor(file);
+  if (family === "gemma") stops.push("<end_of_turn>", "<start_of_turn>");
+  if (family === "phi3") stops.push("<|end|>", "<|user|>", "<|system|>");
+  if (family === "plain") stops.push("\nUser:", "\nSystem:");
+  return stops;
 }
 // Split a growing token buffer into "safe to show" text plus a tail that might
 // still turn into a stop marker. Keeps answers free of template leftovers.
@@ -2694,6 +2830,7 @@ async function nativeChat(apiMessages, opts, onChunk) {
   let acc = "";
   let stopRequested = false;
   let listener = null;
+  let progressListener = null;
   let lastTokenAt = Date.now();
   let stalled = false;
   // A model that never emits a token must not hang the chat for hours.
@@ -2718,9 +2855,22 @@ async function nativeChat(apiMessages, opts, onChunk) {
   };
   if (signal) signal.addEventListener("abort", onAbort, { once: true });
   try {
+    // Prompt prefill on a phone can take a few seconds. Show its progress so
+    // the app never looks frozen (the old build sat silent for 90s).
+    try {
+      progressListener = await plugin.addListener("progress", (ev) => {
+        lastTokenAt = Date.now();
+        const label = $("#typingLabel");
+        if (!label || !ev) return;
+        const pct = ev.total > 0 ? Math.round((ev.done / ev.total) * 100) : 0;
+        label.textContent = pct < 100 ? "মডেল প্রস্তুত হচ্ছে… " + pct + "%" : "উত্তর তৈরি হচ্ছে…";
+      });
+    } catch (e) { progressListener = null; }
     listener = await plugin.addListener("token", (ev) => {
       if (!ev || !ev.text) return;
       lastTokenAt = Date.now();
+      const label = $("#typingLabel");
+      if (label) label.textContent = "Generating response";
       buffer += ev.text;
       const part = nativeSafeSlice(buffer, stops);
       if (part.done) {
@@ -2731,6 +2881,9 @@ async function nativeChat(apiMessages, opts, onChunk) {
         buffer = buffer.slice(buffer.length - (part.hold || 0));
       }
     });
+    // Reset the stall clock here: loading a model can take a minute on a slow
+    // phone and must not eat the 90-second first-token budget.
+    lastTokenAt = Date.now();
     const res = await plugin.generate({
       prompt,
       maxTokens: maxOut,
@@ -2738,8 +2891,7 @@ async function nativeChat(apiMessages, opts, onChunk) {
       topP: 0.95,
       topK: 40,
       repeatPenalty: 1.15,
-    });
-    if (buffer) {
+    });    if (buffer) {
       const part = nativeSafeSlice(buffer, stops);
       emit(part.emit, false);
       buffer = "";
@@ -2762,6 +2914,7 @@ async function nativeChat(apiMessages, opts, onChunk) {
     clearInterval(watchdog);
     if (signal) signal.removeEventListener("abort", onAbort);
     if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
+    if (progressListener && progressListener.remove) { try { await progressListener.remove(); } catch (e) {} }
     if (stopRequested) { try { await plugin.stopGeneration(); } catch (e) {} }
     if (stalled && onChunk) onChunk("\n\n_⏱ মডেল ৯০ সেকেন্ড ধরে সাড়া দেয়নি — থামানো হয়েছে। ছোট মডেল বা কম RAM-এর মডেল চেষ্টা করুন।_");
   }
@@ -2907,8 +3060,8 @@ async function sendMessage() {
       return;
     }
   }
-  if (provider && provider.type === "offline" && !state.model) {
-    alert("Offline AI মডেল ডাউনলোড করা নেই।\n\nSettings → Offline AI models থেকে একটি মডেল ডাউনলোড করুন (একবারই) — তারপর ইন্টারনেট ছাড়াই চ্যাট চলবে।");
+  if (provider && (provider.type === "offline" || provider.type === "native") && !currentModel()) {
+    alert("Offline AI মডেল এখনো ইনস্টল করা নেই।\n\nSettings → Offline AI থেকে একটি মডেল ডাউনলোড করে Use করুন (একবারই) — তারপর ইন্টারনেট ছাড়াই চ্যাট চলবে।");
     return;
   }
   if (!currentModel()) {
@@ -2967,6 +3120,8 @@ async function sendMessage() {
   $("#sendBtn").disabled = true;
   $("#stopBtn").style.display = "inline-block";
   $("#typing").style.display = "block";
+  const typingLabel = $("#typingLabel");
+  if (typingLabel) typingLabel.textContent = "Generating response";
   updateStatus();
 
   const assistantDiv = appendMessageDOM("assistant", "");
@@ -2978,15 +3133,21 @@ async function sendMessage() {
     const provider = allProviders()[state.provider];
     const model = currentModel();
     const apiMessages = [];
-    if (state.settings.systemPrompt) {
+    // On-device engines (native llama.cpp / WebLLM) get a short system prompt:
+    // their context window is small and a 700-token prefill is what made the
+    // first token take minutes on phones.
+    const onDevice = !!provider && (provider.type === "native" || provider.type === "offline");
+    const learnedAll = (Array.isArray(state.evolutions) ? state.evolutions : [])
+      .filter((item) => item && item.topic && item.correction)
+      .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+    if (onDevice) {
+      apiMessages.push({ role: "system", content: onDeviceSystemPrompt(provider, model, learnedAll) });
+    } else if (state.settings.systemPrompt) {
       let systemPrompt = state.settings.systemPrompt;
       // Apply saved user corrections ("Learn" button) to future chats. Both
       // topic and correction are flattened/capped so a pasted wall of text or
       // newlines cannot wreck the system prompt. Sorted oldest → newest.
-      const learned = (Array.isArray(state.evolutions) ? state.evolutions : [])
-        .filter((item) => item && item.topic && item.correction)
-        .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
-        .slice(-20);
+      const learned = learnedAll.slice(-20);
       if (learned.length) {
         const lines = learned.map((item) => {
           const topic = String(item.topic).replace(/\s+/g, " ").trim().slice(0, 160);
@@ -3009,10 +3170,27 @@ async function sendMessage() {
       systemPrompt += runtimeContextBlock(provider, model);
       apiMessages.push({ role: "system", content: systemPrompt });
     }
-    state.current.messages.forEach((m) => {
+    // Never replay a failed/empty turn to the model: a watchdog notice or an
+    // empty bubble poisons the context and the model then imitates it.
+    const isPoisoned = (m) => {
+      if (!m) return true;
+      const body = typeof m.content === "string" ? m.content : openAIContentText(m.content);
+      if (!String(body || "").trim()) return true;
+      return m.role === "assistant" && String(body).includes("সাড়া দেয়নি");
+    };
+    state.current.messages.filter((m) => !isPoisoned(m)).forEach((m) => {
       const { _attachmentPath, images, reasoning: _r, ...rest } = m;
       apiMessages.push(rest);
     });
+    // Small on-device windows: send only the recent turns so prefill stays
+    // short. Older turns stay saved in the conversation.
+    if (onDevice && apiMessages.length > 13) {
+      const sys = apiMessages[0] && apiMessages[0].role === "system" ? apiMessages[0] : null;
+      const tail = apiMessages.slice(-12);
+      apiMessages.length = 0;
+      if (sys) apiMessages.push(sys);
+      apiMessages.push(...tail);
+    }
     const opts = { model, stream: state.settings.streaming, signal: state.abortController.signal, temperature: state.settings.temperature, max_tokens: state.settings.maxTokens };
     // Context management: summarize/trim older turns before they overflow the
     // model's window. Only the outgoing request changes; saved history stays.
@@ -3109,6 +3287,7 @@ async function sendMessage() {
     $("#sendBtn").disabled = false;
     $("#stopBtn").style.display = "none";
     $("#typing").style.display = "none";
+    if (typingLabel) typingLabel.textContent = "Generating response";
     scrollToBottom();
     localStorage.setItem(PROVIDER_KEY, state.provider);
     localStorage.setItem(MODEL_KEY, state.model);
@@ -3130,13 +3309,8 @@ async function saveProviderKey(providerId, key) {
   if (isCurrent && state.current && state.current.messages.length) { try { await saveConv(state.current); } catch (e) {} }
   saveApiKey(providerId, key || "");
   if (isCurrent) {
-    state._profileId = await getProfileId();
-    state.current = null; state.currentId = null;
-    await loadConversations();
-    loadEvolutions().catch(() => {});
-    // Repopulate immediately so the boxes match the new key state (template /
-    // placeholder when the key is gone or changed) — never show the previous
-    // key's model list.
+    // Keep the open conversation: saving a key must not wipe the chat. The
+    // history scope is device-wide, so there is nothing to reload either.
     populateModels();
     updateApiKeyRow();
     const input = $("#apiKeyInput");
@@ -3298,9 +3472,9 @@ function renderProviderList() {  const list = $("#providerList");
         state.model = getProviderModels(fallback)[0]?.id || "";
         localStorage.setItem(PROVIDER_KEY, state.provider);
         localStorage.setItem(MODEL_KEY, state.model);
-        state._profileId = await getProfileId();
-        state.current = null; state.currentId = null;
-        await loadConversations();
+        // Keep the open conversation: history is device-wide, so deleting a
+        // provider must not throw the chat away.
+        if (state.current) { state.current.provider = state.provider; state.current.model = state.model; }
         loadEvolutions().catch(() => {});
         updateApiKeyRow();
       }
@@ -3400,9 +3574,7 @@ function wireEvents() {
     providerSelect.value = cp.id;
     populateModels();
     updateApiKeyRow();
-    state._profileId = await getProfileId();
-    state.current = null; state.currentId = null;
-    await loadConversations();
+    if (state.current) { state.current.provider = state.provider; state.current.model = state.model; }
     loadEvolutions().catch(() => {});
     // reset form
     $("#cpName").value = ""; $("#cpEndpoint").value = ""; $("#cpModels").value = ""; $("#cpKey").value = ""; $("#cpCtx").value = "";
@@ -3411,25 +3583,26 @@ function wireEvents() {
 
   providerSelect.addEventListener("change", async () => {
     // Switching provider while an answer is still streaming would keep the
-    // old generation writing into the new chat: stop it first.
+    // old generation writing into the chat: stop it first. The chat itself
+    // stays open — only the engine changes, so a conversation can continue
+    // from offline AI to any online model (and back).
     if (state.sending && state.abortController) { try { state.abortController.abort(); } catch (e) {} }
-    // persist the current chat under the OLD provider/key scope first
     if (state.current && state.current.messages.length) { try { await saveConv(state.current); } catch(e){} }
     state.provider = providerSelect.value;
     const p = allProviders()[state.provider];
-    state.model = (getProviderModels(state.provider)[0]?.id) || state.model;
+    // Keep the selected model only if the new provider actually offers it;
+    // otherwise fall back to that provider's first model. This prevents a
+    // native model id from being sent to an online endpoint after a switch.
+    const models = getProviderModels(state.provider);
+    if (!models.some((m) => m.id === state.model)) state.model = (models[0] && models[0].id) || "";
     populateModels();
-    // Remember both the provider and the model it settled on, so a reload
-    // reopens the same provider/model instead of falling back to the default.
     localStorage.setItem(PROVIDER_KEY, state.provider);
     localStorage.setItem(MODEL_KEY, state.model);
     updateApiKeyRow();
-    // recompute profile scope for the new provider
-    state._profileId = await getProfileId();
-    // switch history scope to this provider/key
-    state.current = null; state.currentId = null;
-    await loadConversations();
-    loadEvolutions().catch(() => {});
+    // The history scope is device-wide now, so keep the same chat and index.
+    if (state.current) { state.current.provider = state.provider; state.current.model = state.model; }
+    renderStats();
+    updateStatus();
     // Live model list (cached for 6h, refreshed in background)
     if (liveSyncSupported(p)) fetchProviderLiveModels(state.provider);
   });
@@ -4428,6 +4601,7 @@ async function init() {
   populateProviders();
   populateModels();
   wireEvents();
+  await migrateConversationScope();
   state._profileId = await getProfileId();
   await loadEvolutions();
   await refreshAuth();

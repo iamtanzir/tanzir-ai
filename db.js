@@ -89,6 +89,21 @@ async function dbDel(key) {
   });
 }
 
+async function dbKeys() {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.getAllKeys();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => {
+      const error = request.error;
+      const errorMsg = error ? error.message || error.name || "Unknown database key listing error" : "Database key listing failed";
+      reject(new Error(errorMsg));
+    };
+  });
+}
+
 /* ------------------------- Learn / self-corrections ------------------------ */
 
 function cleanEvolutionText(value, max) {
@@ -330,6 +345,7 @@ window.tanzirDB = window.tanzirDB || {
   set: dbSet,
   get: dbGet,
   del: dbDel,
+  keys: dbKeys,
   saveEvolution,
   getEvolution: async (topic, profileId) => {
     if (!topic || !topic.trim()) throw new Error("topic must not be empty");

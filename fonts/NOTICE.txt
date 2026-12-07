@@ -1,13 +1,34 @@
+Bundled fonts
+=============
+
+All fonts in this folder are licensed under the SIL Open Font License,
+Version 1.1 (https://openfontlicense.org/open-font-license-official-text/).
+They are bundled so the app renders identically with no internet access.
+
 Noto Sans Bengali
-=================
-
-Font file: fonts/NotoSansBengali-VF.ttf
-
+-----------------
+File: fonts/NotoSansBengali-VF.ttf
 Copyright 2012 Google Inc. All Rights Reserved.
+Used for every Bengali glyph, so conjuncts (ক্ষ, জ্ঞ, ন্ত্র, …) are shaped the
+same on every device, online or offline.
 
-Noto Sans Bengali is licensed under the SIL Open Font License, Version 1.1.
-A copy of the license is available at:
-https://openfontlicense.org/open-font-license-official-text/
+Space Grotesk
+-------------
+Files: fonts/space-grotesk-latin-*-normal.woff2
+Copyright 2020 The Space Grotesk Project Authors
+(https://github.com/floriankarsten/space-grotesk)
+Used for the interface text (--ui).
 
-It is bundled with Mr.Robot so Bengali text is shaped identically on every
-device, online or offline.
+JetBrains Mono
+--------------
+Files: fonts/jetbrains-mono-latin-*-normal.woff2
+Copyright 2020 The JetBrains Mono Project Authors
+(https://github.com/JetBrains/JetBrainsMono)
+Used for labels, code and monospace text (--mono).
+
+Orbitron
+--------
+Files: fonts/orbitron-latin-*-normal.woff2
+Copyright 2018 The Orbitron Project Authors
+(https://github.com/theleagueof/orbitron)
+Used for the display headings and the brand (--display).

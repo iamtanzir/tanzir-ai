@@ -88,6 +88,10 @@ bool decode_chunk(Engine * e, const llama_token * tokens, int n_tokens) {
 jclass g_sink_class = nullptr;
 jmethodID g_sink_on_token = nullptr;
 
+// Progress sink (prompt prefill percentage).
+jclass g_progress_class = nullptr;
+jmethodID g_progress_on_progress = nullptr;
+
 void cache_sink(JNIEnv * env) {
     if (g_sink_on_token) return;
     jclass local = env->FindClass("ai/tanzir/mrrobot/LlamaNativePlugin$TokenSink");
@@ -98,6 +102,28 @@ void cache_sink(JNIEnv * env) {
     g_sink_class = (jclass) env->NewGlobalRef(local);
     g_sink_on_token = env->GetMethodID(local, "onToken", "(Ljava/lang/String;)V");
     env->DeleteLocalRef(local);
+}
+
+void cache_progress(JNIEnv * env) {
+    if (g_progress_on_progress) return;
+    jclass local = env->FindClass("ai/tanzir/mrrobot/LlamaNativePlugin$ProgressSink");
+    if (!local) {
+        LOG_E("ProgressSink interface not found");
+        return;
+    }
+    g_progress_class = (jclass) env->NewGlobalRef(local);
+    g_progress_on_progress = env->GetMethodID(local, "onProgress", "(II)V");
+    env->DeleteLocalRef(local);
+}
+
+void call_progress(JNIEnv * env, jobject sink, int done, int total) {
+    if (!sink) return;
+    cache_progress(env);
+    if (!g_progress_on_progress) return;
+    env->CallVoidMethod(sink, g_progress_on_progress, (jint) done, (jint) total);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
 }
 
 // Converts UTF-8 (what llama.cpp emits) to UTF-16 for the JVM. NewStringUTF is
@@ -267,7 +293,8 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*clazz*/, jlong handle,
                                                         jstring prompt, jint max_tokens,
                                                         jfloat temperature, jfloat top_p, jint top_k,
-                                                        jfloat repeat_penalty, jint seed, jobject sink) {
+                                                        jfloat repeat_penalty, jint seed, jobject sink,
+                                                        jobject progress) {
     auto * e = (Engine *) (intptr_t) handle;
     if (!e || !e->ctx || !e->vocab) return env->NewStringUTF("");
 
@@ -306,7 +333,11 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
             LOG_E("prompt decode failed at %zu", i);
             return env->NewStringUTF(out.c_str());
         }
+        // Report progress often enough that the UI never looks frozen, but not
+        // so often that the JNI call itself slows the prefill down.
+        call_progress(env, progress, (int) (i + n), (int) tokens.size());
     }
+    call_progress(env, progress, (int) tokens.size(), (int) tokens.size());
 
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     sparams.no_perf = true;

@@ -31,7 +31,7 @@ const appConfig = {
         },
         { src: 'icon-192.png', dest: 'dist' },
         { src: 'icon-512.png', dest: 'dist' },
-        { src: 'fonts/NotoSansBengali-VF.ttf', dest: 'dist/fonts' },
+        { src: 'fonts/*', dest: 'dist/fonts' },
       ],
       hook: 'writeBundle',
     }),
