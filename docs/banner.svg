@@ -76,8 +76,8 @@
       <text x="65" y="22" fill="#c4b5fd" text-anchor="middle">NO API KEY</text>
     </g>
     <g transform="translate(974 300)">
-      <rect width="96" height="34" rx="17" fill="#0a1626" stroke="#22c55e" stroke-opacity="0.5"/>
-      <text x="48" y="22" fill="#86efac" text-anchor="middle">STABLE</text>
+      <rect width="196" height="34" rx="17" fill="#0a1626" stroke="#22c55e" stroke-opacity="0.5"/>
+      <text x="98" y="22" fill="#86efac" text-anchor="middle">FULL OFFLINE SUPPORT</text>
     </g>
   </g>
 </svg>
