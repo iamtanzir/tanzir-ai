@@ -32,8 +32,12 @@ add("sw.js APP_VERSION", (sw.match(/const APP_VERSION\s*=\s*"([^"]+)"/) || [])[1
 add("index.html meta application-version", (html.match(/<meta name="application-version" content="([^"]+)"/) || [])[1]);
 add("index.html sidebar version", (html.match(/<span id="appVersion">([^<]+)<\/span>/) || [])[1]);
 add("index.html developer version", (html.match(/<span id="devVersion">([^<]+)<\/span>/) || [])[1]);
-add("README version badge", (readme.match(/badge\/version-([0-9]+\.[0-9]+\.[0-9]+)-/) || [])[1]);
-add("README stable version", (readme.match(/\*\*Current stable version\*\*\s*\|\s*`([^`]+)`/) || [])[1]);
+// NOTE: README intentionally carries NO version number. Versions live in the
+// app files above and in GitHub tags/releases (branch/tag switcher); the
+// README badges read the latest release tag dynamically. Guard that policy:
+const readmeHardcodedVersion =
+  /badge\/version-[0-9]+\.[0-9]+\.[0-9]+-/.test(readme) ||
+  /\*\*Current stable version\*\*/.test(readme);
 add("CHANGELOG current heading", (changelog.match(/^## v([0-9]+\.[0-9]+\.[0-9]+) — .*\(current stable\)$/m) || [])[1]);
 
 const expected = found[0].value;
@@ -87,6 +91,10 @@ if (channelMismatches.length) {
 }
 if (badAssetVersions) {
   console.error("✖ index.html must cache-bust styles.css, db.js and dist/app.bundle.js with ?v=" + expected + " (found: " + (assetVersions.join(", ") || "none") + ").");
+  failed = true;
+}
+if (readmeHardcodedVersion) {
+  console.error("✖ README.md must not carry a hardcoded version — versions live in GitHub tags/releases (remove the badge number / \"Current stable version\" row).");
   failed = true;
 }
 if (missingDate) {

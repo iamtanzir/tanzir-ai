@@ -61,20 +61,9 @@ replaceRegex("app.js", /const APP_RELEASE_DATE = "[^"]*"/, 'const APP_RELEASE_DA
 replaceAllLiteral("index.html", oldVersion, newVersion);
 replaceRegex("index.html", /<span id="appReleaseDate">[^<]*<\/span>/, '<span id="appReleaseDate">' + releaseShort + '</span>');
 replaceRegex("index.html", /<span id="devReleaseDate">[^<]*<\/span>/, '<span id="devReleaseDate">' + releaseShort + '</span>');
-replaceAllLiteral("docs/banner.svg", "v" + oldVersion, "v" + newVersion);
 
-// --- 2. README: badge + release-date badge + stable version + cache row
-{
-  let readme = read("README.md");
-  readme = readme.replace(/badge\/version-[0-9.]+-/, "badge/version-" + newVersion + "-");
-  const d = new Date();
-  const day = String(d.getDate()).padStart(2, "0");
-  const month = d.toLocaleString("en-US", { month: "short" });
-  readme = readme.replace(/badge\/released-[0-9A-Za-z_]+-/, "badge/released-" + day + "_" + month + "_" + d.getFullYear() + "-");
-  readme = readme.replace(new RegExp("\\| \\*\\*Current stable version\\*\\* \\| `" + oldEsc + "` \\|"), "| **Current stable version** | `" + newVersion + "` |");
-  readme = readme.replace(/(\| \*\*Service worker cache\*\* \| `tanzir-ai-v)\d+(` \|)/, "$1" + newSwCache.replace("tanzir-ai-v", "") + "$2");
-  write("README.md", readme);
-}
+// --- 2. README: intentionally untouched. It carries no version number —
+// versions live in GitHub tags/releases and the badges there are dynamic.
 
 // --- 3. version.json: fresh skeleton (update notes afterwards — they show in the popup)
 {
@@ -92,36 +81,8 @@ replaceAllLiteral("docs/banner.svg", "v" + oldVersion, "v" + newVersion);
   write("version.json", JSON.stringify(skeleton, null, 2) + "\n");
 }
 
-// --- 4. README changelog: demote old entry, insert fresh skeleton
-{
-  let readme = read("README.md");
-  const demoteRe = new RegExp("(<summary><b>v" + oldEsc + " — )current stable · +([^<]+)(</b></summary>)");
-  const wasCurrentStable = demoteRe.test(readme);
-  readme = readme.replace(demoteRe, "$1$2$3");
-  const insertIdx = readme.indexOf("<summary><b>v" + oldVersion + " — ");
-  if (insertIdx !== -1) {
-    const detailsIdx = readme.lastIndexOf("<details", insertIdx);
-    // Close the previous entry so only the new one is expanded.
-    if (readme.slice(detailsIdx, detailsIdx + "<details open>".length) === "<details open>") {
-      readme = readme.slice(0, detailsIdx) + "<details>" + readme.slice(detailsIdx + "<details open>".length);
-    }
-    const skeleton = [
-      "<details open>",
-      "<summary><b>v" + newVersion + " — current stable · " + releaseShort + "</b></summary>",
-      "",
-      "- 📝 Release notes লিখুন (এই অংশের content আপডেট পপ-আপেও যোগ হবে)।",
-      "- 🛠️ Service worker cache bumped to **" + newSwCache + "**.",
-      "",
-      "</details>",
-      "",
-      "",
-    ].join("\n");
-    readme = readme.slice(0, detailsIdx) + skeleton + readme.slice(detailsIdx);
-  } else if (wasCurrentStable) {
-    console.warn("⚠ Could not find the v" + oldVersion + " changelog block in README.md to clone.");
-  }
-  write("README.md", readme);
-}
+// --- 4. README changelog: removed on purpose. Version history lives in
+// CHANGELOG.md and in GitHub tags/releases — never duplicate it in README.
 
 // --- 5. CHANGELOG: demote old current-stable heading, insert fresh skeleton
 {
@@ -149,6 +110,6 @@ try {
 }
 console.log("\n✓ Bumped " + oldVersion + " → " + newVersion + " (" + releaseShort + "), SW cache " + newSwCache);
 console.log("Next steps:");
-console.log("  1. Fill in release notes in CHANGELOG.md and README.md (the 📝 placeholders).");
+console.log("  1. Fill in release notes in CHANGELOG.md (the 📝 placeholder). README carries no version — history lives in GitHub tags/releases.");
 console.log("  2. Update version.json notes to describe this release (shows in the update popup).");
 console.log("  3. npm run build && git add -A && git commit && git push");
