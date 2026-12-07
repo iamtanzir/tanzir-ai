@@ -1,6 +1,6 @@
-const APP_VERSION = "1.1.43";
-const CACHE = "tanzir-ai-v47";
-const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./dist/app.bundle.js?v=" + APP_VERSION, "./dist/webllm.js", "./manifest.json", "./models-free.json", "./skills.json", "./icon-192.png", "./icon-512.png", "./version.json",
+const APP_VERSION = "1.1.44";
+const CACHE = "tanzir-ai-v48";
+const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./dist/app.bundle.js?v=" + APP_VERSION, "./dist/webllm.js", "./manifest.json", "./models-free.json", "./skills.json", "./skills-catalog.json", "./icon-192.png", "./icon-512.png", "./version.json",
   "./fonts/NotoSansBengali-VF.ttf",
   "./fonts/space-grotesk-latin-400-normal.woff2", "./fonts/space-grotesk-latin-500-normal.woff2", "./fonts/space-grotesk-latin-600-normal.woff2", "./fonts/space-grotesk-latin-700-normal.woff2",
   "./fonts/jetbrains-mono-latin-400-normal.woff2", "./fonts/jetbrains-mono-latin-500-normal.woff2", "./fonts/jetbrains-mono-latin-700-normal.woff2",

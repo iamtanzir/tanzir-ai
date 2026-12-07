@@ -4,7 +4,29 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.43 — 07 Dec 2026 (current stable)
+## v1.1.44 — 07 Dec 2026 (current stable)
+
+- 🧩 **Skills Marketplace** (Settings → Skills Marketplace) — install
+  curated free skills (documents: PDF/Word/PowerPoint/Excel, writing,
+  design, SEO/copywriting and more) sourced from skillsllm.com,
+  agenticmarket.dev and the official anthropics/skills. The catalog is
+  bundled and re-synced daily when online; installed skills persist
+  offline and are injected **only when the conversation topic matches**,
+  so answers get more accurate without slowing the prompt down.
+- 🔌 **7 new free providers integrated** (verified live, CORS-checked):
+  OVH AI Endpoints (works with **no key**), OrcaRouter, Runcrate,
+  BazaarLink, Plugsky, Aion Labs (free keys), and a **Free-LLM Router
+  (local PC)** preset for the localhost:4000 router. All fail over to
+  FLM Free on network errors. Live model lists auto-sync.
+- 🐛 Live model lists no longer offer embedding models (bge-*/e5-*) as
+  chat models — OVH's list put `bge-m3` first, which made chats 404.
+- 📦 Store-ready repo: `store/STORES.md` (per-store upload guides for
+  Play/Amazon/Samsung/Huawei/F-Droid/mirrors), listing texts and
+  F-Droid fastlane metadata under `metadata/` — pick a release tag and
+  upload its APK/AAB directly.
+- 🛠️ Service worker cache: `tanzir-ai-v48`.
+
+## v1.1.43 — 07 Dec 2026
 
 - 🐛 **OpenCode Zen chats no longer die with "Failed to fetch" on web** —
   Zen's chat endpoint sends no CORS headers (verified live: the OPTIONS

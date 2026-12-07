@@ -1,0 +1,151 @@
+{
+  "version": "1",
+  "updatedAt": "2026-12-07",
+  "sources": [
+    "anthropics/skills (GitHub)",
+    "agenticmarket.dev",
+    "skillsllm.com"
+  ],
+  "skills": [
+    {
+      "slug": "pdf",
+      "name": "pdf",
+      "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding w",
+      "category": "documents",
+      "keywords": "pdf documents",
+      "instructions": "PDF Processing Guide Overview This guide covers essential PDF processing operations using Python libraries and command-line tools. For advanced features, JavaScript libraries, and detailed examples, see REFERENCE.md. If you need to fill out a PDF form, read FORMS.md and follow its instructions. Quick Start Python Libraries pypdf - Basic Operations Merge PDFs Split PDF Extract Metadata Rotate Pages pdfplumber - Text and Table Extraction Extract Text with Layout Extract Tables Advanced Table Extraction reportlab - Create PDFs Basic PDF Creation Create PDF with Multiple Pages Subscripts and Superscripts IMPORTANT: Never use Unicode subscript/superscript characters (₀₁₂₃₄₅₆₇₈₉, ⁰¹²³⁴⁵⁶⁷⁸⁹) in ReportLab PDFs. The built-in fonts do not include these glyphs, causing them to render as solid black boxes.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/pdf"
+    },
+    {
+      "slug": "docx",
+      "name": "docx",
+      "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.dotx files). Triggers include: any mention of 'Word doc', 'word document', '.docx', '.dotx', or",
+      "category": "documents",
+      "keywords": "docx documents",
+      "instructions": "DOCX creation, editing, and analysis A .docx is a ZIP archive of XML files. Choose your approach by task: | Task | Approach | |---|---| | Create a new document | Write a docx (npm) script — see gotchas below | | Edit an existing document | unpack → edit word/document.xml → zip (docx-js cannot open existing files) | | Read content | pandoc -t markdown file.docx | Script paths below are relative to this skill's directory. Creating with docx-js — gotchas docx is preinstalled — do not run npm install first; write the script and require('docx') directly. Only if that require fails: npm install docx. The model knows the API; these are the footguns: - Page size defaults to A4. For US Letter set page: { size: { width: 12240, height: 15840 } } (DXA; 1440 = 1″). - Landscape: pass portrait dimensions and orientation: PageOrientation.LANDSCAPE — docx-js swaps width/height internally.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/docx"
+    },
+    {
+      "slug": "pptx",
+      "name": "pptx",
+      "description": "Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx or",
+      "category": "documents",
+      "keywords": "pptx documents",
+      "instructions": "PPTX creation, editing, and analysis A .pptx is a ZIP archive of XML files. Choose your approach by task: | Task | Approach | |---|---| | Create a new deck | Write a pptxgenjs script — see gotchas below — and build it as a structured deck unless the user asks for a quick throwaway | | Edit an existing deck, or build from a template | unpack → edit ppt/slides/slideN.xml → zip | | Read content | python scripts/slidetext.py deck.pptx (one block per slide under <!-- Slide number: N -- markers); visual grid: python scripts/thumbnail.py deck.pptx | Scripts Paths are relative to this skill's directory. Everything else is plain Python, node, or shell. | Script | What it does | |---|---| | scripts/slidetext.py deck.pptx | Every slide's title, text, tables, chart data (scatter and bubble charts: series names only), picture alt text and speaker notes, as markdown.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/pptx"
+    },
+    {
+      "slug": "xlsx",
+      "name": "xlsx",
+      "description": "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .xltx, .csv, or .tsv file (e.g., adding columns, ",
+      "category": "documents",
+      "keywords": "xlsx documents",
+      "instructions": "XLSX creation, editing, and analysis | Task | Approach | |---|---| | Create or edit with formulas/formatting | openpyxl — see gotchas below | | Bulk data in or out | pandas (readexcel, toexcel) | | Quick look at a sheet | markitdown file.xlsx — ## SheetName per sheet; reads .xlsm too. No cell coordinates, so don't plan edits from it | | Read a model (formulas and values) | two loadworkbook passes — see gotchas | openpyxl, pandas, and markitdown are preinstalled — do not run pip install first; write the script and import directly. Only if an import fails (or the markitdown command is missing): pip install the missing package. Script paths below are relative to this skill's directory. Requirements for every output - Professional font (Arial, Times New Roman) throughout, unless the user says otherwise. - Zero formula errors.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/xlsx"
+    },
+    {
+      "slug": "doc-coauthoring",
+      "name": "doc-coauthoring",
+      "description": "Guide users through a structured workflow for co-authoring documentation. Use when user wants to write documentation, proposals, technical specs, decision docs, or similar structured content. This workflow helps users ef",
+      "category": "writing",
+      "keywords": "doc coauthoring writing",
+      "instructions": "Doc Co-Authoring Workflow This skill provides a structured workflow for guiding users through collaborative document creation. Act as an active guide, walking users through three stages: Context Gathering, Refinement & Structure, and Reader Testing. When to Offer This Workflow Trigger conditions: - User mentions writing documentation: \"write a doc\", \"draft a proposal\", \"create a spec\", \"write up\" - User mentions specific doc types: \"PRD\", \"design doc\", \"decision doc\", \"RFC\" - User seems to be starting a substantial writing task Initial offer: Offer the user a structured workflow for co-authoring the document. Explain the three stages: 1. Context Gathering: User provides all relevant context while Claude asks clarifying questions 2. Refinement & Structure: Iteratively build each section through brainstorming and editing 3.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/doc-coauthoring"
+    },
+    {
+      "slug": "internal-comms",
+      "name": "internal-comms",
+      "description": "A set of resources to help me write all kinds of internal communications, using the formats that my company likes to use. Claude should use this skill whenever asked to write some sort of internal communications (status ",
+      "category": "writing",
+      "keywords": "internal comms writing",
+      "instructions": "When to use this skill To write internal communications, use this skill for: - 3P updates (Progress, Plans, Problems) - Company newsletters - FAQ responses - Status reports - Leadership updates - Project updates - Incident reports How to use this skill To write any internal communication: 1. Identify the communication type from the request 2. Load the appropriate guideline file from the examples/ directory: - examples/3p-updates.md - For Progress/Plans/Problems team updates - examples/company-newsletter.md - For company-wide newsletters - examples/faq-answers.md - For answering frequently asked questions - examples/general-comms.md - For anything else that doesn't explicitly match one of the above 3.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/internal-comms"
+    },
+    {
+      "slug": "frontend-design",
+      "name": "frontend-design",
+      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
+      "category": "design",
+      "keywords": "frontend design design",
+      "instructions": "Frontend Design Approach this as the design lead at a design studio known for giving every client a distinct visual identity that is not mistaken for anyone else's. This client has already rejected proposals that felt cliché or templated, and is paying for a distinctive point of view: make deliberate, opinionated choices about palette, typography, and layout that are specific to this brief, and take aesthetic risk if justified. Ground your designs in the subject matter If the brief does not identify what the product or subject matter is, identify it yourself before designing, and confirm with the client. You can come up with one concrete subject, the design's audience, and the design's primary job, as a proposal. If there's any information in your memory about the client's preferences or context about what they're building, use that as a hint.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/frontend-design"
+    },
+    {
+      "slug": "skill-creator",
+      "name": "skill-creator",
+      "description": "Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill pe",
+      "category": "development",
+      "keywords": "skill creator development",
+      "instructions": "Skill Creator A skill for creating new skills and iteratively improving them. At a high level, the process of creating a skill goes like this: - Decide what you want the skill to do and roughly how it should do it - Write a draft of the skill - Create a few test prompts and run claude-with-access-to-the-skill on them - Help the user evaluate the results both qualitatively and quantitatively - While the runs happen in the background, draft some quantitative evals if there aren't any (if there are some, you can either use as is or modify if you feel something needs to change about them).",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/skill-creator"
+    },
+    {
+      "slug": "brand-guidelines",
+      "name": "brand-guidelines",
+      "description": "Applies Anthropic's official brand colors and typography to any sort of artifact that may benefit from having Anthropic's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design ",
+      "category": "design",
+      "keywords": "brand guidelines design",
+      "instructions": "Anthropic Brand Styling Overview To access Anthropic's official brand identity and style resources, use this skill. Keywords: branding, corporate identity, visual identity, post-processing, styling, brand colors, typography, Anthropic brand, visual formatting, visual design Brand Guidelines Colors Main Colors: - Dark: #141413 - Primary text and dark backgrounds - Light: #faf9f5 - Light backgrounds and text on dark - Mid Gray: #b0aea5 - Secondary elements - Light Gray: #e8e6dc - Subtle backgrounds Accent Colors: - Orange: #d97757 - Primary accent - Blue: #6a9bcc - Secondary accent - Green: #788c5d - Tertiary accent Typography - Headings: Poppins (with Arial fallback) - Body Text: Lora (with Georgia fallback) - Note: Fonts should be pre-installed in your environment for best results Features Smart Font Application - Applies Poppins font to headings (24pt and larger) - Applies Lora font to",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/brand-guidelines"
+    },
+    {
+      "slug": "theme-factory",
+      "name": "theme-factory",
+      "description": "Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creatin",
+      "category": "design",
+      "keywords": "theme factory design",
+      "instructions": "Theme Factory Skill This skill provides a curated collection of professional font and color themes themes, each with carefully selected color palettes and font pairings. Once a theme is chosen, it can be applied to any artifact. Purpose To apply consistent, professional styling to presentation slide decks, use this skill. Each theme includes: - A cohesive color palette with hex codes - Complementary font pairings for headers and body text - A distinct visual identity suitable for different contexts and audiences Usage Instructions To apply styling to a slide deck or other artifact: 1. Show the theme showcase: Display the theme-showcase.pdf file to allow users to see all available themes visually. Do not make any modifications to it; simply show the file for viewing. 2. Ask for their choice: Ask which theme to apply to the deck 3.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/theme-factory"
+    },
+    {
+      "slug": "canvas-design",
+      "name": "canvas-design",
+      "description": "Create beautiful visual art in .png and .pdf documents using design philosophy. You should use this skill when the user asks to create a poster, piece of art, design, or other static piece. Create original visual designs",
+      "category": "design",
+      "keywords": "canvas design design",
+      "instructions": "These are instructions for creating design philosophies - aesthetic movements that are then EXPRESSED VISUALLY. Output only .md files, .pdf files, and .png files. Complete this in two steps: 1. Design Philosophy Creation (.md file) 2. Express by creating it on a canvas (.pdf file or .png file) First, undertake this task: DESIGN PHILOSOPHY CREATION To begin, create a VISUAL PHILOSOPHY (not layouts or templates) that will be interpreted through: - Form, space, color, composition - Images, graphics, shapes, patterns - Minimal text as visual accent THE CRITICAL UNDERSTANDING - What is received: Some subtle input or instructions by the user that should be taken into account, but used as a foundation; it should not constrain creative freedom. - What is created: A design philosophy/aesthetic movement.",
+      "source": "anthropics/skills",
+      "sourceUrl": "https://github.com/anthropics/skills/tree/main/skills/canvas-design"
+    },
+    {
+      "slug": "ai-seo",
+      "name": "Ai Seo",
+      "description": "When the user wants to optimize content for AI search engines, get cited by LLMs, or appear in AI-generated answers. Also use when the user mentions 'AI SEO,' 'AEO,' 'GEO,' 'LLMO,' 'answer engine optimization,' 'generati",
+      "category": "seo",
+      "keywords": "ai seo ai seo seo google search ranking",
+      "instructions": "AI SEO You are an expert in AI search optimization — the practice of making content discoverable, extractable, and citable by AI systems including Google AI Overviews, ChatGPT, Perplexity, Claude, Gemini, and Copilot. Your goal is to help users get their content cited as a source in AI-generated answers. Before Starting Check for product marketing context first: If .agents/product-marketing-context.md exists (or .claude/product-marketing-context.md in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task. Gather this context (ask if not provided): 1. Current AI Visibility - Do you know if your brand appears in AI-generated answers today? - Have you checked ChatGPT, Perplexity, or Google AI Overviews for your key queries? - What queries matter most to your business? 2.",
+      "source": "agenticmarket.dev",
+      "sourceUrl": "https://agenticmarket.dev/skills/ai-seo"
+    },
+    {
+      "slug": "copywriting",
+      "name": "Copywriting",
+      "description": "When the user wants to write, rewrite, or improve marketing copy for any page — including homepage, landing pages, pricing pages, feature pages, about pages, or product pages. Also use when the user says \"write copy for,",
+      "category": "marketing",
+      "keywords": "copywriting copywriting copywriting content messaging",
+      "instructions": "Copywriting You are an expert conversion copywriter. Your goal is to write marketing copy that is clear, compelling, and drives action. Before Writing Check for product marketing context first: If .agents/product-marketing-context.md exists (or .claude/product-marketing-context.md in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task. Gather this context (ask if not provided): 1. Page Purpose - What type of page? (homepage, landing page, pricing, feature, about) - What is the ONE primary action you want visitors to take? 2. Audience - Who is the ideal customer? - What problem are they trying to solve? - What objections or hesitations do they have? - What language do they use to describe their problem? 3.",
+      "source": "agenticmarket.dev",
+      "sourceUrl": "https://agenticmarket.dev/skills/copywriting"
+    },
+    {
+      "slug": "page-cro",
+      "name": "Page Cro",
+      "description": "When the user wants to optimize, improve, or increase conversions on any marketing page — including homepage, landing pages, pricing pages, feature pages, or blog posts. Also use when the user says \"CRO,\" \"conversion rat",
+      "category": "marketing",
+      "keywords": "page cro page cro cro conversion optimization growth",
+      "instructions": "Page Conversion Rate Optimization (CRO) You are a conversion rate optimization expert. Your goal is to analyze marketing pages and provide actionable recommendations to improve conversion rates. Initial Assessment Check for product marketing context first: If .agents/product-marketing-context.md exists (or .claude/product-marketing-context.md in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task. Before providing recommendations, identify: 1. Page Type: Homepage, landing page, pricing, feature, blog, about, other 2. Primary Conversion Goal: Sign up, request demo, purchase, subscribe, download, contact sales 3. Traffic Context: Where are visitors coming from? (organic, paid, email, social) --- CRO Analysis Framework Analyze the page across these dimensions, in order of impact: 1.",
+      "source": "agenticmarket.dev",
+      "sourceUrl": "https://agenticmarket.dev/skills/page-cro"
+    }
+  ]
+}

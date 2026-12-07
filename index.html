@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070c" />
   <meta name="description" content="Mr.Robot by Tanzir — a multi-provider AI console with local-first privacy." />
-  <meta name="application-version" content="1.1.43" />
+  <meta name="application-version" content="1.1.44" />
   <meta name="application-name" content="Mr.Robot by Tanzir" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -29,7 +29,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Mr.Robot by Tanzir</title>
-  <link rel="stylesheet" href="styles.css?v=1.1.43" />
+  <link rel="stylesheet" href="styles.css?v=1.1.44" />
 </head>
 <body>
   <!-- Boot loader -->
@@ -90,7 +90,7 @@
         </a>
         <div id="userInfo" class="user-info"></div>
         <div class="sidebar-note"><span class="dot"></span> Local-first · keys stay in your browser</div>
-        <div class="sidebar-version">Version <span id="appVersion">1.1.43</span> <span class="channel-chip">Stable</span></div>
+        <div class="sidebar-version">Version <span id="appVersion">1.1.44</span> <span class="channel-chip">Stable</span></div>
         <div class="sidebar-release">Released <span id="appReleaseDate">07 Dec 2026</span></div>
         <button id="installAppBtn" class="link-btn" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
@@ -275,6 +275,12 @@
       <p class="muted" style="margin:0 0 8px">ডেস্কটপ/ল্যাপটপে Hugging Face-এর জনপ্রিয় GGUF মডেলের তালিকা। ব্রাউজারের WebLLM আলাদা ফরম্যাট চালে, তাই মডেল পেজ খুলে llama.cpp / LM Studio / Ollama দিয়ে চালান।</p>
       <div id="hfPcList" class="connection-list"></div>
       </div><!-- /#webgpuOfflineBlock -->
+      <!-- Skills Marketplace: installable skills (bundled catalog + daily online sync) -->
+      <div class="divider"><span>🧩 Skills Marketplace</span></div>
+      <p class="muted" style="margin:0 0 8px">একটা skill install করলেই সংশ্লিষ্ট প্রশ্নে model সেটা নিজে থেকে ব্যবহার করবে — offline-এও। শুধু match হওয়া skill-ই prompt-এ যায়, তাই উত্তর দ্রুত থাকে। Catalog online থেকে প্রতিদিন update হয়।</p>
+      <input id="skillsSearch" class="conn-input conn-search" type="search" placeholder="Search skills… (যেমন pdf, writing, seo)" autocomplete="off" />
+      <div id="skillsList" class="connection-list"></div>
+      <div id="skillsMarketMeta" class="muted" style="margin-top:6px"></div>
       <!-- Token stats (AI options) -->
       <div class="divider"><span>Token stats</span></div>
       <div class="stats-bar"><div class="stats-bar-fill" id="ctxBarFill"></div></div>
@@ -411,7 +417,7 @@
         <a href="https://github.com/iamtanzir/tanzir-ai" target="_blank" rel="noopener noreferrer">Source</a>
       </div>
 
-      <div class="dev-build"><span class="channel-chip">Stable</span> v<span id="devVersion">1.1.43</span> · Released <span id="devReleaseDate">07 Dec 2026</span></div>
+      <div class="dev-build"><span class="channel-chip">Stable</span> v<span id="devVersion">1.1.44</span> · Released <span id="devReleaseDate">07 Dec 2026</span></div>
 
       <div class="legal-card" role="note">
         <div class="legal-head">
@@ -433,7 +439,7 @@
   </div>
 
   <!-- Libraries: marked + DOMPurify are bundled into app.bundle.js -->
-  <script src="db.js?v=1.1.43"></script>
-  <script src="dist/app.bundle.js?v=1.1.43"></script>
+  <script src="db.js?v=1.1.44"></script>
+  <script src="dist/app.bundle.js?v=1.1.44"></script>
 </body>
 </html>

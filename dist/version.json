@@ -1,11 +1,13 @@
 {
-  "version": "1.1.43",
+  "version": "1.1.44",
   "channel": "Stable",
   "date": "2026-12-07",
   "released": "07 Dec 2026",
-  "note": "Stable release v1.1.43 — OpenCode Zen-এর CORS সমস্যা ঠিক: এখন FLM Free দিয়ে automatic উত্তর আসবে, \"Failed to fetch\" আর আসবে না। Reload করুন।",
+  "note": "Stable release v1.1.44 — Skills Marketplace এসেছে (install করলেই relevant skill model ব্যবহার করবে), আরও ৭টা free provider যোগ হয়েছে (OVH key ছাড়া!)। Reload করুন।",
   "notes": [
-    "🐛 Web-এ OpenCode Zen chat-এর \"Failed to fetch\" (CORS) ঠিক করা হয়েছে — এখন FLM Free দিয়ে automatic উত্তর আসবে।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v47)।"
+    "🧩 Skills Marketplace: Settings-এ ১৪টা free skill (PDF/Word/Excel/design/writing/SEO) — install করলে match হওয়া প্রশ্নে model সেটা ব্যবহার করবে, offline-এও। প্রতিদিন online থেকে catalog update হয়।",
+    "🔌 নতুন free provider: OVH AI (key লাগে না!), OrcaRouter, Runcrate, BazaarLink, Plugsky, Aion Labs + Free-LLM Router (আপনার PC-তে)।",
+    "🐛 Live model list-এ embedding model-এর ভুল selection ঠিক করা হয়েছে।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v48)।"
   ]
 }

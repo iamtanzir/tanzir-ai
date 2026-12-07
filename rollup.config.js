@@ -23,6 +23,7 @@ const appConfig = {
         { src: 'manifest.json', dest: 'dist' },
         { src: 'models-free.json', dest: 'dist' },
         { src: 'skills.json', dest: 'dist' },
+        { src: 'skills-catalog.json', dest: 'dist' },
         {
           src: 'sw.js',
           dest: 'dist',

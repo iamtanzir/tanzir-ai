@@ -4766,7 +4766,7 @@ ${text}</tr>
 
   /* Tanzir AI — multi-provider chat (OpenAI-compatible + Anthropic) */
 
-  const APP_VERSION = "1.1.43";
+  const APP_VERSION = "1.1.44";
   const APP_CHANNEL = "Stable";
   const APP_RELEASE_DATE = "07 Dec 2026";
   const STORAGE_PREFIX = "tanzirai:";
@@ -4938,6 +4938,43 @@ ${text}</tr>
       endpoint:"https://omniroute.online/v1/chat/completions",
       hint:"OmniRoute handles auto-failover when one model hits its token/rate limit. Uses public free tiers from 150+ providers.",
       models:[{id:"auto",label:"Auto (OmniRoute picks best free model with failover)",vision:false},{id:"openai/gpt-5.4-nano",label:"GPT-5.4 Nano",vision:true,ctx:128000},{id:"meta-llama/llama-3.3-70b",label:"Llama 3.3 70B",vision:false,ctx:131072}]},
+    // --- Added from free-llm.com provider data (verified live: CORS-open,
+    //     endpoints respond). OVH works with NO key (anonymous free tier);
+    //     the rest need a free signup key. All fail over to FLM Free on
+    //     network errors so a chat never dead-ends. ---
+    ovh: { id:"ovh", label:"OVH AI Endpoints (FREE, no key)", type:"openai", needsKey:false, auth:"none", failover:"flm",
+      endpoint:"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
+      hint:"endpoints.ai.cloud.ovh.net → anonymous free tier works with no key (2 RPM/model); a free OVH account key raises limits to 400 RPM.",
+      models:[{id:"gpt-oss-120b",label:"GPT OSS 120B (free)",vision:false,ctx:128000,free:true},{id:"DeepSeek-V4.1-Flash-1017",label:"DeepSeek V4.1 Flash (free)",vision:false,ctx:1050000,free:true},{id:"Meta-Llama-3_3-70B-Instruct",label:"Llama 3.3 70B (free)",vision:false,ctx:128000,free:true},{id:"Mistral-Small-3.2-24B-Instruct-2506",label:"Mistral Small 3.2 (free)",vision:false,ctx:128000,free:true},{id:"gpt-oss-20b",label:"GPT OSS 20B (free)",vision:false,ctx:128000,free:true},{id:"Qwen2.5-VL-72B-Instruct",label:"Qwen2.5 VL 72B (free)",vision:true,ctx:32000,free:true},{id:"qwen3.6-35b-a3b",label:"Qwen3.6 35B A3B (free)",vision:false,ctx:262000,free:true},{id:"gemma-4-26b-a4b",label:"Gemma 4 26B (free)",vision:false,ctx:262000,free:true}]},
+    orcarouter: { id:"orcarouter", label:"OrcaRouter (FREE models)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
+      endpoint:"https://api.orcarouter.ai/v1/chat/completions",
+      hint:"orcarouter.ai → free API key (no card). Free models: 10 RPM / 50 requests/day without top-up.",
+      models:[{id:"deepseek/deepseek-v4.1-flash-free",label:"DeepSeek V4.1 Flash (free)",vision:false,ctx:1000000,free:true},{id:"deepseek/deepseek-v4-flash-free",label:"DeepSeek V4 Flash (free)",vision:false,ctx:1000000,free:true},{id:"z-ai/glm-5.3-flash-free",label:"GLM 5.3 Flash (free)",vision:false,ctx:1000000,free:true},{id:"tencent/hy4-preview-free",label:"Tencent Hy4 preview (free)",vision:false,ctx:1000000,free:true},{id:"tencent/hy3-free",label:"Tencent Hy3 (free)",vision:false,ctx:256000,free:true}]},
+    plugsky: { id:"plugsky", label:"Plugsky (FREE)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
+      endpoint:"https://api.plugsky.com/v1/chat/completions",
+      hint:"plugsky.com → free API key (sk-live-…, no card). ~30 RPM free tier.",
+      models:[{id:"plugsky-micro",label:"Plugsky Micro (free)",vision:false,free:true},{id:"plugsky-lite",label:"Plugsky Lite (free)",vision:false,free:true}]},
+    runcrate: { id:"runcrate", label:"Runcrate (FREE inference)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
+      endpoint:"https://api.runcrate.ai/v1/chat/completions",
+      hint:"runcrate.ai/inference/free → free API key (rc_live_…, no card).",
+      models:[{id:"deepseek-ai/DeepSeek-V4.1-Flash",label:"DeepSeek V4.1 Flash (free)",vision:false,free:true},{id:"zai-org/GLM-5.3-Flash",label:"GLM 5.3 Flash (free)",vision:false,free:true},{id:"zai-org/GLM-5.3",label:"GLM 5.3 (free)",vision:false,free:true},{id:"openai/gpt-oss-120b",label:"GPT OSS 120B (free)",vision:false,free:true},{id:"Qwen/Qwen3.8-Flash",label:"Qwen3.8 Flash (free)",vision:false,free:true}]},
+    bazaarlink: { id:"bazaarlink", label:"BazaarLink (FREE models)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
+      endpoint:"https://api.bazaarlink.ai/v1/chat/completions",
+      hint:"bazaarlink.ai/free → free API key (sk-bl-…, no card). Free tier ~60 units/day.",
+      models:[{id:"qwen/qwen3.7-flash:free",label:"Qwen3.7 Flash (free)",vision:false,free:true},{id:"nvidia/nemotron-3.5-lightning-free:free",label:"Nemotron 3.5 Lightning (free)",vision:false,free:true},{id:"deepseek/deepseek-v4-flash-0731free:free",label:"DeepSeek V4 Flash (free)",vision:false,free:true},{id:"stealth/glyph-cluster:free",label:"Glyph Cluster (free)",vision:false,free:true}]},
+    aionlabs: { id:"aionlabs", label:"Aion Labs (FREE)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
+      endpoint:"https://api.aionlabs.ai/v1/chat/completions",
+      hint:"aionlabs.ai → free API key (no card).",
+      models:[{id:"aion-labs/aion-2.0",label:"Aion 2.0 (free)",vision:false,free:true},{id:"aion-labs/aion-3.0",label:"Aion 3.0 (free)",vision:false,free:true},{id:"aion-labs/aion-3.0-mini",label:"Aion 3.0 Mini (free)",vision:false,free:true},{id:"aion-labs/aion-3.5",label:"Aion 3.5 (free)",vision:false,free:true},{id:"aion-labs/aion-3.5-mini",label:"Aion 3.5 Mini (free)",vision:false,free:true}]},
+    // Free-LLM Router (free-llm.com/router): a LOCAL proxy on your own PC
+    // (http://localhost:4000) that stacks 60+ free-provider quotas behind one
+    // OpenAI-compatible address and switches providers automatically. Works
+    // from the desktop app on the same machine; https web pages usually
+    // cannot reach http://localhost (mixed-content/private-network rules).
+    freellmrouter: { id:"freellmrouter", label:"Free-LLM Router (local PC)", type:"openai", needsKey:true, auth:"bearer",
+      endpoint:"http://localhost:4000/v1/chat/completions",
+      hint:"PC-তে free-llm.com/router থেকে Router install করে চালু করুন, dashboard (localhost:4000) থেকে fllm-… key নিয়ে এখানে বসান। Browser থেকে localhost কল block হতে পারে — desktop app-এ ব্যবহার করুন।",
+      models:[{id:"auto",label:"Auto (router picks best free model)",vision:false}]},
   };
 
   let CUSTOM_PROVIDERS = [];
@@ -4994,7 +5031,7 @@ ${text}</tr>
   // Providers whose /models endpoint is public AND cross-origin readable — we
   // sync their catalogue at startup even without an API key. (Pollinations needs
   // a free key for chat, so it stays on the normal "sync after key save" path.)
-  const KEYLESS_LIVE_PROVIDERS = ["flm", "opencode"];
+  const KEYLESS_LIVE_PROVIDERS = ["flm", "opencode", "ovh"];
 
   function keyFingerprint(str) {
     let h = 0x811c9dc5;
@@ -5069,7 +5106,9 @@ ${text}</tr>
   // provider's /models endpoint usually lists every product it sells.
   function looksLikeChatModel(id) {
     if (/vision/i.test(id)) return true;
-    return !/(^|[-_/])(embedding|embed|rerank|moderation|whisper|tts|audio|image|video|dall-e|flux|stable-diffusion)([-_/]|$)/i.test(id);
+    // bge-*/e5-* are embedding families whose ids carry no "embed" keyword
+    // (OVH's live list puts bge-m3 first — selecting it made chat 404).
+    return !/(^|[-_/])(embedding|embed|bge|e5|rerank|moderation|whisper|tts|stt|transcription|audio|image|video|dall-e|flux|stable-diffusion)([-_/]|$)/i.test(id);
   }
   // Agnes publishes free-trial pricing for these two text models. The live
   // /models list has no pricing field, so remember the documented free IDs
@@ -6332,8 +6371,12 @@ ${text}</tr>
       "Give complete, helpful answers in full sentences — never mere fragments. Be direct and concise, but answer the actual question. " +
       "Do not greet again in a continuing conversation.";
     const lines = (Array.isArray(learned) ? learned : []).slice(0, 5).map((item) => {
-      const topic = String(item && item.topic || "").replace(/^skills:/i, "").replace(/\s+/g, " ").trim().slice(0, 80);
-      const correction = String(item && item.correction || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      const rawTopic = String(item && item.topic || "");
+      const topic = rawTopic.replace(/^skills:/i, "").replace(/\s+/g, " ").trim().slice(0, 80);
+      // Installed marketplace skills carry fuller instructions; user/pack
+      // corrections stay terse so tiny-model prefill stays fast.
+      const cap = /^skill:/i.test(rawTopic) ? 700 : 300;
+      const correction = String(item && item.correction || "").replace(/\s+/g, " ").trim().slice(0, cap);
       if (!correction) return "";
       return topic ? `- "${topic}": ${correction}` : `- ${correction}`;
     }).filter(Boolean);
@@ -8031,8 +8074,9 @@ ${text}</tr>
         const learned = selectLearnedForPrompt(text, 10);
         if (learned.length) {
           const lines = learned.map((item) => {
-            const topic = String(item.topic).replace(/^skills:/i, "").replace(/\s+/g, " ").trim().slice(0, 160);
-            const correction = String(item.correction).replace(/\s+/g, " ").trim().slice(0, 500);
+            const rawTopic = String(item.topic);
+            const topic = rawTopic.replace(/^skills:/i, "").replace(/\s+/g, " ").trim().slice(0, 160);
+            const correction = String(item.correction).replace(/\s+/g, " ").trim().slice(0, /^skill:/i.test(rawTopic) ? 900 : 500);
             if (!correction) return "";
             return topic
               ? `- If the user asks about "${topic}", answer using this correction: ${correction}`
@@ -8425,6 +8469,13 @@ ${text}</tr>
     $("#closeProvidersBtn").addEventListener("click", () => { $("#providersModal").style.display = "none"; });
     $("#developerBtn").addEventListener("click", () => { closeSidebar(); $("#developerModal").style.display = "flex"; });
     $("#reloadUpdateBtn").addEventListener("click", applyUpdateAndReload);
+    const skillsListEl = $("#skillsList");
+    if (skillsListEl) skillsListEl.addEventListener("click", (e) => {
+      const b = e.target.closest ? e.target.closest("[data-skill-toggle]") : null;
+      if (b) toggleSkill(b.dataset.skillToggle);
+    });
+    const skillsSearchEl = $("#skillsSearch");
+    if (skillsSearchEl) skillsSearchEl.addEventListener("input", () => renderSkillsMarket());
     $("#installAppBtn").addEventListener("click", installApp);
     $("#dismissUpdateBtn").addEventListener("click", () => {
       nativeUpdate.cancelled = true;
@@ -8552,11 +8603,11 @@ ${text}</tr>
     });
     if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
     const statsBtn = $("#statsBtn");
-    if (statsBtn) statsBtn.addEventListener("click", () => { renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex"; });
+    if (statsBtn) statsBtn.addEventListener("click", () => { renderConnectionList(); renderStats(); maybeRenderOfflineHub(); renderSkillsMarket(); $("#settingsModal").style.display = "flex"; });
     // Always-visible key setup entry: opens Settings straight at the connections.
     const keyTopBtn = $("#apiKeyBtnTop");
     if (keyTopBtn) keyTopBtn.addEventListener("click", () => {
-      renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex";
+      renderConnectionList(); renderStats(); maybeRenderOfflineHub(); renderSkillsMarket(); $("#settingsModal").style.display = "flex";
       requestAnimationFrame(() => {
         const target = $("#connDivider") || $("#connectionList");
         if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -8593,7 +8644,7 @@ ${text}</tr>
       saveProviderKey(state.provider, "");
     });
     $("#settingsBtn").addEventListener("click", () => {
-      closeSidebar(); renderConnectionList(); renderStats(); maybeRenderOfflineHub(); $("#settingsModal").style.display = "flex";
+      closeSidebar(); renderConnectionList(); renderStats(); maybeRenderOfflineHub(); renderSkillsMarket(); $("#settingsModal").style.display = "flex";
       requestAnimationFrame(() => {
         const target = $("#connDivider") || $("#connectionList");
         if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -9271,6 +9322,102 @@ ${text}</tr>
     }
   }
 
+  // ---------- Skills Marketplace (installable skills, synced catalog) ----------
+  // skills-catalog.json is bundled with the app and re-synced daily when
+  // online (repo-hosted mirror of skillsllm.com / agenticmarket.dev /
+  // anthropics skills). Installing a skill stores its instructions as a
+  // local evolution under a "skill:<slug> <keywords>" topic — the normal
+  // prompt pipeline then injects it ONLY when the conversation matches
+  // (fast prompts, no bloat), and it keeps working offline afterwards.
+  const SKILLS_CATALOG_CACHE_KEY = STORAGE_PREFIX + "skillsCatalogCache";
+  const SKILLS_CATALOG_AT_KEY = STORAGE_PREFIX + "skillsCatalogAt";
+  let SKILLS_CATALOG = [];
+
+  function skillTopicFor(skill) {
+    return ("skill:" + String(skill.slug || "").toLowerCase() + " " + String(skill.keywords || "")).replace(/\s+/g, " ").trim();
+  }
+  function skillInstalled(slug) {
+    const head = "skill:" + String(slug || "").toLowerCase();
+    return (Array.isArray(state.evolutions) ? state.evolutions : []).some((i) => {
+      const t = String(i && i.topic || "").toLowerCase().trim();
+      return t.split(/\s+/)[0] === head;
+    });
+  }
+  async function refreshEvolutionsFromDb() {
+    try {
+      const profileId = state._profileId || (await getProfileId());
+      state._profileId = profileId;
+      state.evolutions = (await window.tanzirDB.getAllEvolutions(profileId)) || state.evolutions;
+    } catch (e) {}
+  }
+  function renderSkillsMarket() {
+    const box = $("#skillsList");
+    if (!box) return;
+    const query = String((($("#skillsSearch") || {}).value) || "").trim().toLowerCase();
+    const meta = $("#skillsMarketMeta");
+    const list = SKILLS_CATALOG.filter((s) => !query
+      || (String(s.name || "") + " " + String(s.description || "") + " " + String(s.keywords || "") + " " + String(s.category || "")).toLowerCase().includes(query));
+    if (meta) meta.textContent = SKILLS_CATALOG.length
+      ? list.length + " skills · skillsllm.com / agenticmarket.dev / anthropics"
+      : "Catalog লোড হচ্ছে… (online-এ sync হবে, offline-এ bundled catalog)";
+    if (!list.length) {
+      box.innerHTML = '<p class="muted" style="padding:8px 2px">' + (SKILLS_CATALOG.length ? "কোনো skill পাওয়া যায়নি।" : "এখনো catalog load হয়নি — online হলে sync হবে।") + "</p>";
+      return;
+    }
+    box.innerHTML = list.map((s) => {
+      const installed = skillInstalled(s.slug);
+      return '<div class="skill-row"><div class="skill-body">' +
+        '<div class="skill-name">' + escapeHtml(s.name || s.slug) + '</div>' +
+        '<div class="skill-desc">' + escapeHtml(s.description || "") + '</div>' +
+        '<div class="skill-meta">' + escapeHtml(s.category || "general") + ' · ' + escapeHtml(s.source || "") + '</div>' +
+        '</div><button class="secondary-btn small skill-action" data-skill-toggle="' + escapeHtml(s.slug) + '">' + (installed ? "Remove" : "Install") + '</button></div>';
+    }).join("");
+  }
+  async function toggleSkill(slug) {
+    const skill = SKILLS_CATALOG.find((s) => String(s.slug || "").toLowerCase() === String(slug || "").toLowerCase());
+    if (!skill || !window.tanzirDB) return;
+    const topic = skillTopicFor(skill);
+    try {
+      const profileId = state._profileId || (await getProfileId());
+      if (skillInstalled(skill.slug)) {
+        if (typeof window.tanzirDB.deleteEvolution === "function") await window.tanzirDB.deleteEvolution(topic);
+      } else {
+        await window.tanzirDB.saveEvolution(topic, String(skill.instructions || "").slice(0, 900), profileId, { remote: false });
+      }
+      await refreshEvolutionsFromDb();
+    } catch (e) {}
+    renderSkillsMarket();
+  }
+  async function loadSkillsCatalog(force) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(SKILLS_CATALOG_CACHE_KEY) || "null");
+      if (cached && Array.isArray(cached.skills)) SKILLS_CATALOG = cached.skills;
+    } catch (e) {}
+    const now = Date.now();
+    let lastAt = 0;
+    try { lastAt = Number(localStorage.getItem(SKILLS_CATALOG_AT_KEY) || 0); } catch (e) {}
+    if (!force && lastAt && now - lastAt < SKILLS_SYNC_TTL && SKILLS_CATALOG.length) return;
+    const urls = isNativeApp()
+      ? [NATIVE_UPDATE_BASE + "skills-catalog.json", "skills-catalog.json"]
+      : ["skills-catalog.json"];
+    for (const u of urls) {
+      try {
+        const res = await fetch(u + "?ts=" + now, { cache: "no-store" });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && Array.isArray(data.skills) && data.skills.length) {
+          SKILLS_CATALOG = data.skills;
+          try {
+            localStorage.setItem(SKILLS_CATALOG_CACHE_KEY, JSON.stringify(data));
+            localStorage.setItem(SKILLS_CATALOG_AT_KEY, String(now));
+          } catch (e) {}
+          break;
+        }
+      } catch (e) {}
+    }
+    renderSkillsMarket();
+  }
+
   // ---------- Brick loader ----------
   function hideBrickLoader() {
     const el = $("#brickLoader");
@@ -9774,6 +9921,8 @@ ${text}</tr>
     // Central skills pack: refresh in the background when online (throttled
     // daily); offline chats keep using the last synced pack from storage.
     syncSkillsPack().catch(() => {});
+    // Skills Marketplace catalog: bundled copy first, daily online sync after.
+    loadSkillsCatalog().catch(() => {});
     await refreshAuth();
     // Keyless providers (FLM) refresh their public list in the background.
     KEYLESS_LIVE_PROVIDERS.forEach((pid) => { fetchProviderLiveModels(pid, { quiet: true }).catch(() => {}); });
