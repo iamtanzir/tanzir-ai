@@ -1,13 +1,11 @@
 {
-  "version": "1.1.41",
+  "version": "1.1.42",
   "channel": "Stable",
   "date": "2026-12-07",
   "released": "07 Dec 2026",
-  "note": "Stable release v1.1.41 — কেন্দ্রীয় skills pack sync (online-এ নিজে থেকে শিখবে, offline-এও চলবে), পূর্ণ বাক্যে উত্তর, আর update toast-এ আলাদা Pause বাটন সরানো হয়েছে। Reload করুন।",
+  "note": "Stable release v1.1.42 — Web-এ update-এর পর পুরোনো UI আটকে থাকার bug ঠিক: নতুন version এলে page নিজে থেকেই নতুন bundle-এ reload হবে। Reload করুন।",
   "notes": [
-    "🧠 নতুন Skills Pack: online হলে app কেন্দ্রীয় skills.json থেকে নিজে থেকে শিখে নেবে (identity, ভাষা/script, উত্তর দেওয়ার ধরন) — offline-এও শেষ sync করা pack ব্যবহার হবে। আপনার নিজের Learn করা correction সবসময় অগ্রাধিকার পাবে।",
-    "🔤 Offline উত্তরে full-sentence নির্দেশনা আর পুরোনো ভাঙা history মডেলকে আর পাঠানো হয় না।",
-    "🐛 Update toast থেকে আলাদা Pause বাটন সরানো — এক বাটনেই Download → Pause → Resume।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v45)।"
+    "🐛 Web/PWA-তে পুরোনো UI (যেমন সরানো Pause বাটন) আটকে থাকার সমস্যা ঠিক — নতুন service worker control নিলেই page auto-reload হবে।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v46)।"
   ]
 }

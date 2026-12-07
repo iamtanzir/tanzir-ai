@@ -4,7 +4,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.41";
+const APP_VERSION = "1.1.42";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "07 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -4521,8 +4521,25 @@ function hideBrickLoader() {
 
 // ---------- Service Worker (PWA / offline cache) ----------
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  // Auto-reload into the new bundle when a new service worker takes control
+  // mid-session (our SW skipWaiting()+clients.claim()s). Without this, a
+  // page opened before a release keeps running the OLD html/js from the
+  // previous cache — stale UI (e.g. a removed button still visible) until
+  // the user manually hard-refreshes. Guarded to pages that were already
+  // controlled at load (first-ever visit must not reload-loop).
+  const hadControllerAtLoad = !!navigator.serviceWorker.controller;
+  let swAutoReloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadControllerAtLoad || swAutoReloaded) return;
+    swAutoReloaded = true;
+    location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      // Force an immediate SW-script check instead of waiting for the
+      // browser's periodic (~24h) update check.
+      reg.update().catch(() => {});
+    }).catch(() => {});
   });
 }
 
@@ -4824,6 +4841,11 @@ async function checkForUpdate(force) {
     const remote = String(data.version || "").trim();
     if (remote && isNewerVersion(remote, APP_VERSION) && remote !== updateDismissedVersion) {
       if (isNativeApp()) await resolveUpdateChannel();
+      // Start downloading the new service worker/bundle in the background
+      // so tapping Reload is instant (controllerchange may auto-reload).
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistration().then((reg) => { if (reg) reg.update().catch(() => {}); }).catch(() => {});
+      }
       updateAvailableForInstallBtn = true;
       refreshInstallButton();
       showUpdateToast(remote, updateNoteList(data));

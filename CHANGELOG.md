@@ -4,7 +4,18 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.41 — 07 Dec 2026 (current stable)
+## v1.1.42 — 07 Dec 2026 (current stable)
+
+- 🐛 **Web update no longer leaves a stale UI on screen** — after a
+  release, an already-open web/PWA tab could keep running the previous
+  HTML/JS from the service-worker cache (e.g. the removed toast Pause
+  button still visible on web) until a manual hard refresh. The app now
+  forces a service-worker update check on load (and when a new version is
+  detected), and when the new service worker takes control the page
+  reloads itself once into the new bundle. Chat history is unaffected.
+- 🛠️ Service worker cache: `tanzir-ai-v46`.
+
+## v1.1.41 — 07 Dec 2026
 
 - 🧠 **Central skills pack — models learn centrally, work offline after**
   — the app now syncs `skills.json` from the repo (daily, when online) and
