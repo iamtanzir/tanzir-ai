@@ -57,7 +57,7 @@ jobs:
         run: npx cap sync android
 
       - name: Build APK
-        run: cd android && ./gradlew assembleDirectDebug --no-daemon
+        run: cd android && bash gradlew assembleDirectDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
