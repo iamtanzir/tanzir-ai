@@ -41,7 +41,7 @@
 
 ---
 
-## ✨ Highlights
+## Highlights
 
 - **Free by default** — FLM Free needs no signup and no API key; OpenCode Zen free models are listed live (chat auto-routes via FLM, see Providers note).
 - **Truly offline AI on Android** — a real native llama.cpp engine runs GGUF models on-device. Downloads pause/resume, survive app kills, and keep running in the background.
