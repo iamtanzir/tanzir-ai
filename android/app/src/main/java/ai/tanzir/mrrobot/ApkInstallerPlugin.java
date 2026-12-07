@@ -34,6 +34,7 @@ public class ApkInstallerPlugin extends Plugin {
 
     private static final String USER_AGENT = "MrRobotAndroid";
     private static final Map<String, AtomicBoolean> DOWNLOAD_CANCEL = new ConcurrentHashMap<>();
+    private static final Map<String, AtomicBoolean> DOWNLOAD_PAUSE = new ConcurrentHashMap<>();
 
     @PluginMethod
     public void canInstall(PluginCall call) {
@@ -62,7 +63,9 @@ public class ApkInstallerPlugin extends Plugin {
             return;
         }
         final AtomicBoolean cancel = new AtomicBoolean(false);
+        final AtomicBoolean pause = new AtomicBoolean(false);
         DOWNLOAD_CANCEL.put(fileName, cancel);
+        DOWNLOAD_PAUSE.put(fileName, pause);
         call.setKeepAlive(true);
         new Thread(() -> {
             File apk = new File(getContext().getCacheDir(), fileName);
@@ -72,6 +75,8 @@ public class ApkInstallerPlugin extends Plugin {
             try {
                 for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                     if (cancel.get()) throw new IllegalStateException("cancelled");
+                    if (pause.get()) { resolvePaused(call, part); return; }
+                    boolean pausedHit = false;
                     HttpURLConnection conn = null;
                     try {
                         long have = part.exists() ? part.length() : 0;
@@ -100,6 +105,7 @@ public class ApkInstallerPlugin extends Plugin {
                             int n;
                             while ((n = in.read(buf)) > 0) {
                                 if (cancel.get()) throw new IllegalStateException("cancelled");
+                                if (pause.get()) { pausedHit = true; break; }
                                 out.write(buf, 0, n);
                                 done += n;
                                 JSObject progress = new JSObject();
@@ -110,11 +116,13 @@ public class ApkInstallerPlugin extends Plugin {
                             out.flush();
                             out.getFD().sync();
                         }
+                        if (pausedHit) { resolvePaused(call, part); return; }
                         if (total > 0 && part.length() < total) throw new IllegalStateException("connection lost");
                         lastError = null;
                         break;
                     } catch (Exception e) {
                         lastError = e;
+                        if (pause.get()) { resolvePaused(call, part); return; }
                         if (cancel.get()) throw e;
                         try { Thread.sleep(1500L * attempt); } catch (InterruptedException ie) { throw new IllegalStateException("cancelled"); }
                     } finally {
@@ -136,8 +144,85 @@ public class ApkInstallerPlugin extends Plugin {
                 else call.reject("Update download failed: " + msg, e);
             } finally {
                 DOWNLOAD_CANCEL.remove(fileName);
+                DOWNLOAD_PAUSE.remove(fileName);
             }
         }).start();
+    }
+
+    // Pausing keeps the .part file exactly where it stopped; the next
+    // download() call continues from there with a Range request.
+    private void resolvePaused(PluginCall call, File part) {
+        JSObject ret = new JSObject();
+        ret.put("paused", true);
+        ret.put("received", part.exists() ? part.length() : 0);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void pauseDownload(PluginCall call) {
+        String fileName = call.getString("fileName", "update.apk");
+        AtomicBoolean flag = DOWNLOAD_PAUSE.get(fileName);
+        if (flag != null) flag.set(true);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void downloadState(PluginCall call) {
+        String fileName = call.getString("fileName", "update.apk");
+        File apk = new File(getContext().getCacheDir(), fileName);
+        File part = new File(getContext().getCacheDir(), fileName + ".part");
+        JSObject ret = new JSObject();
+        ret.put("complete", apk.exists() && apk.length() > 0);
+        ret.put("partial", part.exists() && part.length() > 0);
+        ret.put("received", part.exists() ? part.length() : 0);
+        ret.put("bytes", apk.exists() ? apk.length() : 0);
+        call.resolve(ret);
+    }
+
+    // Which store installed this app? Play installs must update through the
+    // Play Store (downloading APKs in-app violates Play policy and triggers
+    // Play Protect warnings); direct/GitHub installs use the updater above.
+    @PluginMethod
+    public void installSource(PluginCall call) {
+        String source = null;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                source = getContext().getPackageManager()
+                    .getInstallSourceInfo(getContext().getPackageName())
+                    .getInstallingPackageName();
+            } else {
+                //noinspection deprecation
+                source = getContext().getPackageManager().getInstallerPackageName(getContext().getPackageName());
+            }
+        } catch (Exception ignored) {
+        }
+        JSObject ret = new JSObject();
+        ret.put("source", source);
+        ret.put("channel", "com.android.vending".equals(source) ? "play" : "direct");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openPlayStore(PluginCall call) {
+        String pkg = getContext().getPackageName();
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=" + pkg));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            } catch (Exception e2) {
+                call.reject("Could not open Play Store: " + e2.getMessage(), e2);
+                return;
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("opened", true);
+        call.resolve(ret);
     }
 
     @PluginMethod

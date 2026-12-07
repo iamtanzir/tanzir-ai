@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Play build only. Installing APKs from inside the app is against
+         Google Play policy, so the permission is stripped from this flavor.
+         Updates for Play installs go through the Play Store instead (the
+         app detects the installer source at runtime). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+</manifest>

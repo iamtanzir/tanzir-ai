@@ -47,6 +47,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Two distribution channels, one codebase:
+    //  - direct: GitHub releases. Keeps REQUEST_INSTALL_PACKAGES so the app
+    //    can download + install its own updates (resumable, pausable).
+    //  - play: Google Play. The install permission is stripped (Play policy
+    //    forbids in-app APK installs); updates go through the Play Store
+    //    and the app detects this via the installer source at runtime.
+    flavorDimensions "channel"
+    productFlavors {
+        direct {
+            dimension "channel"
+        }
+        play {
+            dimension "channel"
+        }
+    }
     signingConfigs {
         release {
             if (keystorePropertiesFile.exists()) {

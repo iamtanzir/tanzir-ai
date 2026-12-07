@@ -4766,7 +4766,7 @@ ${text}</tr>
 
   /* Tanzir AI — multi-provider chat (OpenAI-compatible + Anthropic) */
 
-  const APP_VERSION = "1.1.37";
+  const APP_VERSION = "1.1.38";
   const APP_CHANNEL = "Stable";
   const APP_RELEASE_DATE = "07 Dec 2026";
   const STORAGE_PREFIX = "tanzirai:";
@@ -6292,10 +6292,18 @@ ${text}</tr>
   // take a minute on phones and tripped the 90s watchdog. This compact prompt
   // keeps the same behaviour but is ~15× shorter.
   function onDeviceSystemPrompt(provider, modelId, learned) {
-    let prompt = "You are তানজীর (Tanzir), a helpful AI assistant created by Tanzir Ahmed. " +
-      "Reply in the user's language (Bengali or English), in clear Markdown when useful. " +
-      "Be direct and concise. Do not greet again in a continuing conversation. " +
-      "Never split a word across scripts.";
+    // Tiny on-device models drift into transliteration/dictionary patterns with
+    // a plain instruction. Few-shot examples in Bengali script anchor them to
+    // answer the actual question, in script, like a chat reply.
+    let prompt = "You are তানজীর (Tanzir), a helpful AI assistant created by Tanzir Ahmed. Your name is তানজীর. " +
+      "If the user writes in Bengali script, reply in Bengali script and answer their question directly, like a person chatting — never dictionary definitions or notes about their words. " +
+      "Only if you truly cannot write Bengali script, reply in Roman Bengali (Banglish) instead; coherent Banglish is better than English explanations. " +
+      "If the user writes in English, reply in English. Follow the user's language exactly. " +
+      "Be direct and concise. Do not greet again in a continuing conversation. Never split a word across scripts.\n\n" +
+      "Examples:\n" +
+      "User: তোমার নাম কি?\nAssistant: আমার নাম তানজীর।\n" +
+      "User: তুমি আমার জন্য কি কি করতে পারবে?\nAssistant: আমি তোমার প্রশ্নের উত্তর দিতে পারি, লেখা লিখতে ও গুছাতে সাহায্য করতে পারি, অনুবাদ করতে পারি এবং পড়াশোনায় সাহায্য করতে পারি।\n" +
+      "User: কি অবস্থা তোমার?\nAssistant: ভালো আছি, ধন্যবাদ! তুমি কেমন আছো?";
     const lines = (Array.isArray(learned) ? learned : []).slice(-3).map((item) => {
       const topic = String(item && item.topic || "").replace(/\s+/g, " ").trim().slice(0, 80);
       const correction = String(item && item.correction || "").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -7002,6 +7010,18 @@ ${text}</tr>
   // Only available inside the Android app. The browser keeps using WebLLM.
   const NATIVE_MODELS_KEY = STORAGE_PREFIX + "nativeModels";
   const NATIVE_CATALOG = [
+    // Qwen2.5 0.5B first: it is the smallest built-in that writes proper
+    // Bengali script. English-centric 350M models mostly transliterate or
+    // produce dictionary-style answers in Bengali.
+    {
+      file: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      label: "Qwen2.5 0.5B (বাংলার জন্য সেরা)",
+      bytes: 491400032,
+      ramMb: 1200,
+      ctx: 4096,
+      minRamMb: 3500,
+      url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true",
+    },
     {
       file: "SmolLM2-360M-Instruct-Q4_K_M.gguf",
       label: "SmolLM2 360M (দ্রুততম)",
@@ -7010,15 +7030,6 @@ ${text}</tr>
       ctx: 2048,
       minRamMb: 3000,
       url: "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf?download=true",
-    },
-    {
-      file: "qwen2.5-0.5b-instruct-q4_k_m.gguf",
-      label: "Qwen2.5 0.5B (ভালো বাংলা+English)",
-      bytes: 491400032,
-      ramMb: 1200,
-      ctx: 4096,
-      minRamMb: 3500,
-      url: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true",
     },
     {
       file: "Llama-3.2-1B-Instruct-Q4_K_M.gguf",
@@ -7637,8 +7648,10 @@ ${text}</tr>
       const res = await plugin.generate({
         prompt,
         maxTokens: maxOut,
-        temperature: typeof opts.temperature === "number" ? opts.temperature : 0.7,
-        topP: 0.95,
+        // Tiny on-device models ramble into transliteration at high temperature;
+        // cap it so answers stay direct (the setting still applies below this).
+        temperature: typeof opts.temperature === "number" ? Math.min(opts.temperature, 0.6) : 0.6,
+        topP: 0.9,
         topK: 40,
         repeatPenalty: 1.15,
       });    if (buffer) {
@@ -7783,6 +7796,20 @@ ${text}</tr>
       status.textContent = "Key সেভ করুন — তারপর আবার Send চাপুন";
       status.className = "muted key-missing";
     }
+  }
+
+  // DOM-only hint (never saved into the conversation): the user wrote Bengali
+  // script but the on-device answer contains almost no Bengali script.
+  function maybeNativeScriptHint(userText, answerText, assistantDiv) {
+    try {
+      const bnCount = (s) => (String(s || "").match(/[\u0980-\u09FF]/g) || []).length;
+      if (bnCount(userText) < 3 || bnCount(answerText) >= 3) return;
+      if (!assistantDiv || !assistantDiv.isConnected || !assistantDiv.parentNode) return;
+      const hint = document.createElement("div");
+      hint.className = "native-hint";
+      hint.textContent = "এই মডেলটি বাংলা script-এ লিখতে পারে না। বাংলা সঠিকভাবে পড়তে Settings → Offline AI থেকে Qwen2.5 0.5B (বাংলার জন্য সেরা) ডাউনলোড করে ব্যবহার করুন।";
+      assistantDiv.after(hint);
+    } catch (e) {}
   }
 
   async function sendMessage() {
@@ -8008,6 +8035,13 @@ ${text}</tr>
       if (pendingUsage) addUsage(conv, pendingUsage, modelMeta(responseProvider.id, responseModel));
       conv.messages.push({ role: "assistant", content: accumulated });
       await saveConv(conv);
+      // Tiny English-centric GGUFs (e.g. LFM2.5-350M) often cannot generate
+      // Bengali script at all and answer with transliteration/punctuation.
+      // Say so honestly in the UI (DOM-only, never saved into the chat) and
+      // point at a model that actually writes Bengali.
+      if (responseProvider && (responseProvider.type === "native" || responseProvider.type === "offline")) {
+        maybeNativeScriptHint(text, accumulated, assistantDiv);
+      }
       renderStats();
     } catch (e) {
       console.error(e);
@@ -8271,6 +8305,12 @@ ${text}</tr>
     $("#closeProvidersBtn").addEventListener("click", () => { $("#providersModal").style.display = "none"; });
     $("#developerBtn").addEventListener("click", () => { closeSidebar(); $("#developerModal").style.display = "flex"; });
     $("#reloadUpdateBtn").addEventListener("click", applyUpdateAndReload);
+    const pauseUpdateBtn = $("#pauseUpdateBtn");
+    if (pauseUpdateBtn) pauseUpdateBtn.addEventListener("click", async () => {
+      // Pause keeps the partial file; "Resume download" continues with Range.
+      const plugin = nativeInstallerPlugin();
+      if (plugin && plugin.pauseDownload) { try { await plugin.pauseDownload({ fileName: NATIVE_APK_FILE }); } catch (e) {} }
+    });
     $("#installAppBtn").addEventListener("click", installApp);
     $("#dismissUpdateBtn").addEventListener("click", () => {
       nativeUpdate.cancelled = true;
@@ -9067,16 +9107,113 @@ ${text}</tr>
     });
   }
 
-  // ---------- PWA install prompt (Chrome/Edge/Windows/Android/iOS) ----------
+  // ---------- App action button: Install / Update / Uninstall (auto-detected) ----------
+  // The sidebar button adapts to how the app is running:
+  //  - Browser (not installed): "Install App" (only once the browser offers it)
+  //  - Installed PWA: "Update App" when a new version exists, else "Uninstall"
+  //  - Android/iOS app (Capacitor) and PC app (Tauri): already installed, so
+  //    the button says "Update App" and checks for a new release — "Install"
+  //    would make no sense inside an app that is already open.
   let deferredInstallPrompt = null;
   let installPromptShown = false;
+  let updateAvailableForInstallBtn = false;
 
-  function showInstallPrompt() {
+  function isDesktopApp() {
+    return !!(window.__TAURI__ || window.__TAURI_INTERNALS__);
+  }
+  function isInstalledPwa() {
+    try {
+      if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    } catch (e) {}
+    if (window.navigator && window.navigator.standalone === true) return true;
+    return typeof document.referrer === "string" && document.referrer.startsWith("android-app://");
+  }
+  const INSTALL_BTN_ICONS = {
+    install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>',
+    update: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>',
+    uninstall: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+  };
+  function setInstallBtn(label, icon) {
     const btn = $("#installAppBtn");
-    if (btn) btn.hidden = false;
+    if (!btn) return;
+    btn.innerHTML = (INSTALL_BTN_ICONS[icon] || INSTALL_BTN_ICONS.install) + "<span></span>";
+    btn.querySelector("span").textContent = label;
+    btn.hidden = false;
+  }
+  function refreshInstallButton() {
+    const btn = $("#installAppBtn");
+    if (!btn) return;
+    if (isNativeApp() || isDesktopApp()) {
+      setInstallBtn("Update App", "update");
+      return;
+    }
+    if (isInstalledPwa()) {
+      if (updateAvailableForInstallBtn) setInstallBtn("Update App", "update");
+      else setInstallBtn("Uninstall", "uninstall");
+      btn.hidden = false;
+      return;
+    }
+    // Plain browser tab: visible only when the browser offers installation.
+    btn.hidden = !deferredInstallPrompt;
+    if (deferredInstallPrompt) setInstallBtn("Install App", "install");
+  }
+  function showInstallPrompt() {
+    refreshInstallButton();
+  }
+
+  async function manualUpdateCheck() {
+    const btn = $("#installAppBtn");
+    if (!btn) return;
+    btn.disabled = true;
+    setInstallBtn("Checking…", "update");
+    try {
+      await resolveUpdateChannel();
+      const isIosNative = isNativeApp() && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === "ios";
+      if (isDesktopApp() || isIosNative) {
+        // Desktop/iOS apps cannot self-update from a bundled file: compare
+        // versions live, then send the user to the release download page.
+        const res = await fetch(NATIVE_UPDATE_BASE + "version.json?ts=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) throw new Error("http " + res.status);
+        const data = await res.json();
+        const remote = String(data.version || "").trim();
+        if (remote && isNewerVersion(remote, APP_VERSION)) {
+          setInstallBtn("Update available", "check");
+          const url = "https://github.com/iamtanzir/tanzir-ai/releases/latest";
+          try { await navigator.clipboard.writeText(url); } catch (e) {}
+          if (confirm("নতুন version " + remote + " এসেছে!\n\nDownload page: " + url + "\n\nপেজটি এখন খুলবো? (লিংক clipboard-এ copy করা হয়েছে)")) {
+            try { window.open(url, "_blank"); } catch (e) {}
+          }
+        } else {
+          setInstallBtn("✓ Up to date", "check");
+        }
+      } else {
+        const result = await checkForUpdate(true);
+        if (result === "shown") {
+          // The update toast is on screen and handles the download/update.
+        } else if (result === "error") {
+          setInstallBtn("No internet — আবার চেষ্টা করুন", "update");
+        } else {
+          setInstallBtn("✓ Up to date", "check");
+        }
+      }
+    } catch (e) {
+      setInstallBtn("No internet — আবার চেষ্টা করুন", "update");
+    } finally {
+      btn.disabled = false;
+      setTimeout(() => { try { refreshInstallButton(); } catch (e) {} }, 2400);
+    }
   }
 
   async function installApp() {
+    // Installed native/PC app: "Install" is meaningless — check for updates.
+    if (isNativeApp() || isDesktopApp()) { await manualUpdateCheck(); return; }
+    if (isInstalledPwa()) {
+      if (updateAvailableForInstallBtn) { await applyUpdateAndReload(); return; }
+      // Browsers expose no programmatic uninstall; tell the user where it is.
+      alert("Uninstall করতে:\n\n• Android/Chrome: ⋮ মেনু → \"Uninstall\" — অথবা হোম স্ক্রিনের আইকন লং-প্রেস → Remove\n• Desktop Chrome/Edge: ⋮ মেনু → \"Uninstall Mr.Robot\"\n\nআপনার চ্যাট হিস্টোরি এই ব্রাউজারেই থাকে; uninstall করলে সেগুলোও মুছে যাবে।");
+      return;
+    }
     if (!deferredInstallPrompt) return;
     const btn = $("#installAppBtn");
     const originalHtml = btn ? btn.innerHTML : "";
@@ -9091,11 +9228,11 @@ ${text}</tr>
       deferredInstallPrompt = null;
       const btn2 = $("#installAppBtn");
       if (btn2) {
-        // Restore the icon + label: overwriting textContent above would otherwise
-        // leave a bare "Installing…" button for the next install prompt.
+        // Restore a sensible label/state (another prompt may follow, or the
+        // app may now be installed and the button should read Update/Uninstall).
         btn2.innerHTML = originalHtml;
         btn2.disabled = false;
-        btn2.hidden = true;
+        refreshInstallButton();
       }
     }
   }
@@ -9103,7 +9240,12 @@ ${text}</tr>
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    if (!installPromptShown) showInstallPrompt();
+    if (!installPromptShown && !isInstalledPwa()) showInstallPrompt();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    installPromptShown = true;
+    refreshInstallButton();
   });
 
   // ---------- Version / update notice ----------
@@ -9126,7 +9268,27 @@ ${text}</tr>
   function nativeInstallerPlugin() {
     return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ApkInstaller) || null;
   }
-  let nativeUpdate = { version: "", busy: false, cancelled: false, apkReady: false };
+  let nativeUpdate = { version: "", busy: false, cancelled: false, apkReady: false, paused: false };
+  // "play" when the app was installed from Google Play (updates must go through
+  // the Play Store), otherwise "direct" (GitHub APK installs use the updater).
+  let updateChannel = "direct";
+  let updateChannelResolved = false;
+  async function resolveUpdateChannel() {
+    if (updateChannelResolved) return updateChannel;
+    updateChannelResolved = true;
+    const plugin = nativeInstallerPlugin();
+    if (plugin && plugin.installSource) {
+      try {
+        const r = await plugin.installSource();
+        if (r && r.channel) updateChannel = r.channel;
+      } catch (e) {}
+    }
+    return updateChannel;
+  }
+  function setUpdatePauseBtnVisible(visible) {
+    const pauseBtn = $("#pauseUpdateBtn");
+    if (pauseBtn) pauseBtn.hidden = !visible;
+  }
   try { updateDismissedVersion = localStorage.getItem(UPDATE_DISMISS_KEY) || sessionStorage.getItem(UPDATE_DISMISS_KEY) || ""; } catch (e) { updateDismissedVersion = ""; }
   function persistUpdateDismissed(version) {
     if (!version) return;
@@ -9163,18 +9325,21 @@ ${text}</tr>
     // A previous toast may have a pending hide timer; cancel it or it would set
     // hidden=true right after this new toast is shown.
     if (updateToastHideTimer) { clearTimeout(updateToastHideTimer); updateToastHideTimer = null; }
-    if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false };
+    if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false };
     const summary = $("#updateSummary");
     if (summary) summary.textContent = native
-      ? "নতুন APK ডাউনলোড করে ইনস্টল করুন। Android ইনস্টলের শেষ ধাপে একবার Confirm চাপতে হবে — আপনার চ্যাট হিস্টোরি মুছবে না।"
+      ? (updateChannel === "play"
+        ? "নতুন version পাওয়া গেছে! Google Play থেকে update করুন — আপনার চ্যাট হিস্টোরি মুছবে না।"
+        : "নতুন APK ডাউনলোড করে ইনস্টল করুন। Android ইনস্টলের শেষ ধাপে একবার Confirm চাপতে হবে — আপনার চ্যাট হিস্টোরি মুছবে না।")
       : "সর্বশেষ ফিচার ও ফিক্স পেতে অ্যাপটি Reload করুন। আপনার চ্যাট হিস্টোরি মুছবে না।";
     const reloadBtn = $("#reloadUpdateBtn");
     if (reloadBtn && !nativeUpdate.busy) {
       reloadBtn.disabled = false;
       reloadBtn.textContent = native
-        ? (nativeUpdate.apkReady ? "Install now" : "Download & install update")
+        ? (updateChannel === "play" ? "Google Play-এ Update করুন" : (nativeUpdate.apkReady ? "Install now" : (nativeUpdate.paused ? "Resume download" : "Download & install update")))
         : "এখনই Reload করুন";
     }
+    if (native && updateChannel !== "play") refreshNativeUpdateState(version);
     const label = $("#updateVersion");
     if (label) label.textContent = "v" + version;
     const from = $("#updateFromVersion");
@@ -9205,6 +9370,26 @@ ${text}</tr>
     // itself is exactly what users complained about.
   }
 
+  // A paused/interrupted download keeps its partial file (Range resume). On
+  // toast show, reflect that state: "Install now" if complete, "Resume
+  // download" if half-downloaded, so the user never restarts from zero.
+  async function refreshNativeUpdateState(version) {
+    const plugin = nativeInstallerPlugin();
+    if (!plugin || !plugin.downloadState || nativeUpdate.busy) return;
+    try {
+      const state = await plugin.downloadState({ fileName: NATIVE_APK_FILE });
+      if (!state || nativeUpdate.version !== version || nativeUpdate.busy) return;
+      const btn = $("#reloadUpdateBtn");
+      if (state.complete) {
+        nativeUpdate.apkReady = true;
+        if (btn && !btn.disabled) btn.textContent = "Install now";
+      } else if (state.partial) {
+        nativeUpdate.paused = true;
+        if (btn && !btn.disabled) btn.textContent = "Resume download";
+      }
+    } catch (e) {}
+  }
+
   function hideUpdateToast() {
     const toast = $("#updateToast");
     if (!toast) return;
@@ -9213,20 +9398,26 @@ ${text}</tr>
     updateToastHideTimer = setTimeout(() => { toast.hidden = true; updateToastHideTimer = null; }, 180);
   }
 
-  async function checkForUpdate() {
-    if (updateChecking || !/^https?:$/.test(location.protocol) || document.visibilityState === "hidden") return;
+  async function checkForUpdate(force) {
+    if (updateChecking || !/^https?:$/.test(location.protocol) || (!force && document.visibilityState === "hidden")) return "none";
     updateChecking = true;
     try {
       const source = isNativeApp() ? NATIVE_UPDATE_BASE : "";
       const res = await fetch(source + "version.json?ts=" + Date.now(), { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) return "error";
       const data = await res.json();
       const remote = String(data.version || "").trim();
       if (remote && isNewerVersion(remote, APP_VERSION) && remote !== updateDismissedVersion) {
+        if (isNativeApp()) await resolveUpdateChannel();
+        updateAvailableForInstallBtn = true;
+        refreshInstallButton();
         showUpdateToast(remote, updateNoteList(data));
+        return "shown";
       }
+      return "none";
     } catch (e) {
       // offline or file:// — silently ignore
+      return "error";
     } finally {
       updateChecking = false;
     }
@@ -9241,8 +9432,14 @@ ${text}</tr>
       if (!auto) alert("Update installer পাওয়া যায়নি। নতুন APK ম্যানুয়ালি ডাউনলোড করে ইনস্টল করুন।");
       return;
     }
+    // Play Store installs update through the store — downloading APKs in-app
+    // would violate Play policy and trigger Play Protect warnings.
+    if ((await resolveUpdateChannel()) === "play") {
+      if (!auto) { try { await plugin.openPlayStore(); } catch (e) { if (!auto) alert("Play Store খোলা যায়নি: " + (e && (e.message || e))); } }
+      return;
+    }
     const version = (($("#updateVersion") || {}).textContent || "").replace(/^v/, "");
-    if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false };
+    if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false };
     if (nativeUpdate.busy || (auto && nativeUpdate.cancelled)) return;
     if (nativeUpdate.apkReady) {
       try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
@@ -9258,7 +9455,9 @@ ${text}</tr>
       return;
     }
     nativeUpdate.busy = true;
+    nativeUpdate.paused = false;
     if (btn) { btn.disabled = true; btn.textContent = "Downloading update…"; }
+    setUpdatePauseBtnVisible(true);
     let handle = null;
     try {
       handle = await plugin.addListener("progress", (p) => {
@@ -9268,7 +9467,14 @@ ${text}</tr>
       });
     } catch (e) {}
     try {
-      await plugin.download({ url: NATIVE_APK_URL, fileName: NATIVE_APK_FILE });
+      const downloadResult = await plugin.download({ url: NATIVE_APK_URL, fileName: NATIVE_APK_FILE });
+      if (downloadResult && downloadResult.paused) {
+        // Paused by the user: keep the partial file; tapping "Resume download"
+        // continues from exactly this byte (HTTP Range in the plugin).
+        nativeUpdate.paused = true;
+        if (btn) { btn.disabled = false; btn.textContent = "Resume download"; }
+        return;
+      }
       nativeUpdate.apkReady = true;
       if (btn) { btn.disabled = false; btn.textContent = "Install now"; }
       if (!nativeUpdate.cancelled) await plugin.install({ fileName: NATIVE_APK_FILE });
@@ -9277,6 +9483,7 @@ ${text}</tr>
       if (!auto) alert("Update download ব্যর্থ: " + (e && (e.message || e)) + "\n\nআবার চাপলে যেখানে থেমেছিল সেখান থেকেই ডাউনলোড শুরু হবে।");
     } finally {
       nativeUpdate.busy = false;
+      setUpdatePauseBtnVisible(false);
       try { if (handle && handle.remove) handle.remove(); } catch (e) {}
     }
   }
@@ -9308,6 +9515,7 @@ ${text}</tr>
     if (devVersion) devVersion.textContent = APP_VERSION;
     const devRelease = $("#devReleaseDate");
     if (devRelease) devRelease.textContent = APP_RELEASE_DATE;
+    refreshInstallButton();
     checkForUpdate();
     setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL);
     window.addEventListener("focus", checkForUpdate);

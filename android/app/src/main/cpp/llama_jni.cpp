@@ -45,16 +45,23 @@ void ensure_backend() {
 }
 
 // Reads the whole prompt as UTF-8 bytes and tokenises it. Returns an empty
-// vector when the prompt cannot be tokenised.
+// vector when the prompt cannot be tokenised. add_special=true prepends the
+// model's BOS token (most chat models were trained with it; without it small
+// models drift badly, especially on non-Latin scripts). Templates that
+// already start with the BOS token text would then get two — dedupe those.
 std::vector<llama_token> tokenize(const llama_vocab * vocab, const std::string & text, bool parse_special) {
     std::vector<llama_token> tokens;
-    int32_t n = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), nullptr, 0, false, parse_special);
+    int32_t n = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), nullptr, 0, true, parse_special);
     if (n < 0) n = -n;
     if (n <= 0) return tokens;
     tokens.resize((size_t) n);
-    int32_t got = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), tokens.data(), n, false, parse_special);
+    int32_t got = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), tokens.data(), n, true, parse_special);
     if (got < 0) return {};
     tokens.resize((size_t) got);
+    const llama_token bos = llama_vocab_bos(vocab);
+    if (tokens.size() >= 2 && bos != LLAMA_TOKEN_NULL && tokens[0] == bos && tokens[1] == bos) {
+        tokens.erase(tokens.begin());
+    }
     return tokens;
 }
 

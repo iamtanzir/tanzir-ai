@@ -1,14 +1,15 @@
 {
-  "version": "1.1.37",
+  "version": "1.1.38",
   "channel": "Stable",
   "date": "2026-12-07",
   "released": "07 Dec 2026",
-  "note": "Stable release v1.1.37 — Offline AI এখন ইন্টারনেট ছাড়াই সত্যিই কাজ করে (সব লাইব্রেরি/ফন্ট বান্ডল করা), আর একই চ্যাটে যেকোনো সময় Offline ⇄ অনলাইন মডেল বদলানো যায়। Reload করুন।",
+  "note": "Stable release v1.1.38 — আপডেট ডাউনলোড Pause/Resume করা যায়, Google Play build প্রস্তুত, আর sidebar বাটন device অনুযায়ী Install/Update/Uninstall দেখায়। Reload করুন।",
   "notes": [
-    "🧠 Offline AI ঠিক করা হয়েছে: marked, DOMPurify আর সব ফন্ট এখন অ্যাপের ভেতরেই — ইন্টারনেট ছাড়াও অ্যাপ লোড হয় আর মডেল উত্তর দেয়।",
-    "🔄 একই চ্যাটে প্রোভাইডার বদলান: Offline ⇄ FLM Free / OpenCode Zen / যেকোনো মডেল, উত্তর চলার মাঝখানেও। চ্যাট আর হারায় না।",
-    "📦 মডেল হাবে এখন Qwen2.5 0.5B ও Llama 3.2 1B-সহ সব মডেল দেখায়, Download-এর ভুল RAM ব্লক সরানো হয়েছে।",
-    "🧹 CSS-এর সব ডুপ্লিকেট/মিসম্যাচ ঠিক করা হয়েছে।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v41)।"
+    "⏸ আপডেট ডাউনলোড এখন Pause করে পরে ঠিক যেখান থেকে থেমেছিল সেখান থেকে Resume করা যায় — নেট গেলেও আবার শুরু থেকে নামবে না।",
+    "📱 Google Play-এর জন্য আলাদা build: Play থেকে install হলে update Play Store থেকেই আসবে (virus-scan সতর্কতা নয়)।",
+    "🔘 Sidebar বাটন এখন device auto-detect করে: browser-এ Install App, installed app-এ Update App।",
+    "🔤 Offline বাংলা: বাংলা লিখতে না-পারা মডেল হলে app এখন জানিয়ে দেয় এবং Qwen2.5 0.5B suggest করে।",
+    "🖥 Windows installer-এ Publisher এখন \"Tanzir Ahmed\" দেখাবে।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v42)।"
   ]
 }

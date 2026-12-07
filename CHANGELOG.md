@@ -4,7 +4,33 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.37 — 07 Dec 2026 (current stable)
+## v1.1.38 — 07 Dec 2026 (current stable)
+
+- ⏸ **Update downloads can be paused and resumed** — the update popup now
+  has a Pause button. Pausing (or a dropped connection, or closing the app)
+  keeps the partial file; tapping *Resume download* continues from exactly
+  that byte via HTTP Range instead of starting over.
+- 📱 **Google Play ready** — a separate `play` build flavor strips the
+  `REQUEST_INSTALL_PACKAGES` permission (Play forbids in-app APK installs).
+  The app detects its installer source: Play installs update through the
+  Play Store (no APK download, no Play Protect "virus scan" prompt), while
+  direct/GitHub installs keep the resumable updater. `MrRobot.aab` is
+  attached to this release; see `PLAY_STORE.md`.
+- 🔘 **Sidebar button auto-detects the device** — browser: *Install App*;
+  installed PWA: *Update App* / *Uninstall*; Android & PC apps: *Update App*
+  (never "Install" inside an app that is already open).
+- 🔤 **Honest offline Bengali** — tiny English-centric models (LFM2.5-350M,
+  SmolLM2) cannot write Bengali script; when an offline answer comes back
+  without Bengali script the app now says so in the chat and points to
+  Qwen2.5 0.5B, which is now first in the model hub. Native prompts also
+  send the model's BOS token and use a cooler sampler.
+- 🖥 **Windows installer publisher is "Tanzir Ahmed"** (Tauri bundle
+  publisher/category/description), and the desktop version now bumps in
+  lock-step with the app (the build guard verifies it).
+- 🔒 Privacy policy page published at `privacy.html` for store listings.
+- 🛠️ Service worker cache: `tanzir-ai-v42`.
+
+## v1.1.37 — 07 Dec 2026
 
 - 🧠 **Offline AI actually answers now** — the app no longer depends on any
   CDN: `marked` and DOMPurify are bundled into the app bundle and all UI fonts
