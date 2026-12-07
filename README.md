@@ -20,12 +20,14 @@
 
 ---
 
-## 📦 Releases
+## Downloads
 
-- **Latest release:** [Releases ↗](https://github.com/iamtanzir/tanzir-ai/releases/latest) · **All versions & tags:** [Tags ↗](https://github.com/iamtanzir/tanzir-ai/tags)
-- **Download Android APK (latest):** [MrRobot.apk ↗](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk) · **Google Play bundle:** [MrRobot.aab ↗](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.aab)
-- Use the **branch/tag switcher** at the top of this repository to view the code of any version. Full written changelog: [CHANGELOG.md](./CHANGELOG.md).
-- **Uploading to app stores?** Per-store guides + listing texts: [store/STORES.md](./store/STORES.md) · Google Play: [PLAY_STORE.md](./PLAY_STORE.md)
+Latest release: [GitHub Releases](https://github.com/iamtanzir/tanzir-ai/releases/latest) · Version history: [Tags](https://github.com/iamtanzir/tanzir-ai/tags)
+
+- **Android:** [MrRobot.apk](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk) (direct install) · [MrRobot.aab](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.aab) (Google Play bundle)
+- **Windows · Linux · macOS · iOS · Web:** packages are attached to every [release](https://github.com/iamtanzir/tanzir-ai/releases/latest)
+
+Source for any version can be browsed with the branch/tag switcher above. Release notes: [CHANGELOG.md](./CHANGELOG.md). Publishing to app stores: [store/STORES.md](./store/STORES.md) · [PLAY_STORE.md](./PLAY_STORE.md).
 
 ---
 
