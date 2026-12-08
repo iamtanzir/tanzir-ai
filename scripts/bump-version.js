@@ -3,7 +3,7 @@
  * One-command stable release version bump.
  *
  * Usage:
- *   node scripts/bump-version.js <new-version> ["Release date label"]
+ *   node scripts/bump-version.js <new-version> ["Release date label"] [--force]
  *   npm run bump -- 1.1.18 "17 Nov 2026"
  *
  * Updates every machine-checked version reference, demotes the previous
@@ -12,6 +12,11 @@
  * scripts/check-versions.js at the end so a mismatched release can never
  * ship. Only the actual release notes stay yours to write — see the final
  * printed checklist.
+ *
+ * A version number marks a shipped batch, not every fix. The cadence guard
+ * below refuses to bump for a single commit or within 12 hours of the last
+ * tag; use --force only for a genuine security/crash hotfix. Web-only fixes
+ * that do not deserve a release use scripts/bump-cache.js instead.
  */
 const fs = require("fs");
 const path = require("path");
@@ -21,8 +26,67 @@ const root = path.resolve(__dirname, "..");
 const [, , newVersion, dateLabel] = process.argv;
 
 if (!newVersion || !/^\d+\.\d+\.\d+$/.test(newVersion)) {
-  console.error("✖ Usage: node scripts/bump-version.js <x.y.z> [\"Release date label\"]");
+  console.error("✖ Usage: node scripts/bump-version.js <x.y.z> [\"Release date label\"] [--force]");
   process.exit(1);
+}
+
+// --- Release cadence guard -------------------------------------------------
+// Encrypted-DNS sets the standard for this account: work accumulates as normal
+// commits and one tag marks a finished batch. Refuse the "one small fix = one
+// new version" churn, and make --force a conscious decision.
+const force = process.argv.includes("--force");
+const MIN_GAP_HOURS = Number(process.env.RELEASE_MIN_GAP_HOURS || 12);
+const git = (args) =>
+  child.execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+
+function releaseCadence() {
+  try {
+    const lastTag = git([
+      "for-each-ref", "--sort=-creatordate", "--count=1",
+      "--format=%(refname:short)", "refs/tags",
+    ]);
+    if (!lastTag) return null;
+    const commits = Number(git(["rev-list", "--count", lastTag + "..HEAD"]));
+    const taggedAt = Number(git(["log", "-1", "--format=%ct", lastTag])) * 1000;
+    return {
+      lastTag,
+      commits,
+      hours: (Date.now() - taggedAt) / 3600000,
+      log: commits
+        ? git(["log", "--oneline", lastTag + "..HEAD"]).split("\n").slice(0, 8).join("\n")
+        : "",
+    };
+  } catch {
+    return null; // not a git checkout (zip download / shallow build) — never block
+  }
+}
+
+const cadence = releaseCadence();
+if (cadence && !force) {
+  const tooFewCommits = cadence.commits < 2;
+  const tooSoon = cadence.hours < MIN_GAP_HOURS;
+  if (tooFewCommits || tooSoon) {
+    console.error("✖ Release cadence guard — this is version churn, not a release.");
+    console.error(
+      "   Last tag: " + cadence.lastTag + " (" + cadence.hours.toFixed(1) +
+      "h ago), commits since: " + cadence.commits
+    );
+    if (cadence.log) {
+      console.error("   Commits since " + cadence.lastTag + ":");
+      console.error(cadence.log.split("\n").map((l) => "     " + l).join("\n"));
+    }
+    if (tooFewCommits) {
+      console.error("   · Only " + cadence.commits + " commit since the last tag — batch more work instead of one version per fix.");
+    }
+    if (tooSoon) {
+      console.error("   · Last release was " + cadence.hours.toFixed(1) + "h ago (minimum " + MIN_GAP_HOURS + "h) — let fixes accumulate.");
+    }
+    console.error("");
+    console.error("   Keep the changes on main and fold them into the next release.");
+    console.error("   Web-only fix? `node scripts/bump-cache.js` refreshes the cache with no version change.");
+    console.error("   Genuine security/crash hotfix or one large release? Re-run with --force.");
+    process.exit(1);
+  }
 }
 
 const pkgPath = path.join(root, "package.json");
@@ -115,3 +179,4 @@ console.log("Next steps:");
 console.log("  1. Fill in release notes in CHANGELOG.md (the 📝 placeholder). README carries no version — history lives in GitHub tags/releases.");
 console.log("  2. Update version.json notes to describe this release (shows in the update popup).");
 console.log("  3. npm run build && git add -A && git commit && git push");
+console.log("  4. One version = one shipped batch: fix small things as plain commits, then bump once.");

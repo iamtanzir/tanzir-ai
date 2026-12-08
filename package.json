@@ -13,6 +13,7 @@
     "build": "node scripts/check-versions.js && rollup -c",
     "update:models": "node scripts/update-free-models.js",
     "bump": "node scripts/bump-version.js",
+    "cache:bump": "node scripts/bump-cache.js",
     "bundle": "rollup -c && node server.js",
     "optimize": "rollup -c",
     "mobile:sync": "npm run build && cap sync android",
