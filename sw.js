@@ -1,5 +1,5 @@
 const APP_VERSION = "1.1.45";
-const CACHE = "tanzir-ai-v49";
+const CACHE = "tanzir-ai-v50";
 const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./dist/app.bundle.js?v=" + APP_VERSION, "./dist/webllm.js", "./manifest.json", "./models-free.json", "./skills.json", "./skills-catalog.json", "./icon-192.png", "./icon-512.png", "./version.json",
   "./fonts/NotoSansBengali-VF.ttf",
   "./fonts/space-grotesk-latin-400-normal.woff2", "./fonts/space-grotesk-latin-500-normal.woff2", "./fonts/space-grotesk-latin-600-normal.woff2", "./fonts/space-grotesk-latin-700-normal.woff2",
