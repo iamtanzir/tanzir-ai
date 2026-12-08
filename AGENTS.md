@@ -2,10 +2,10 @@
 
 ## Emoji rule (permanent)
 
-**Never use the sparkle emoji ✨ anywhere in this project** — not in the
+**Never use the sparkle emoji (U+2728) anywhere in this project** — not in the
 app UI, README, docs, release notes, changelog, store listings, commit
 messages, or any other file. This was removed project-wide on purpose;
-do not reintroduce it.
+do not reintroduce it, and do not quote the character here either.
 
 ## Standing repo rules
 
