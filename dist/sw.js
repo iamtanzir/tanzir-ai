@@ -1,5 +1,5 @@
-const APP_VERSION = "1.1.44";
-const CACHE = "tanzir-ai-v48";
+const APP_VERSION = "1.1.45";
+const CACHE = "tanzir-ai-v49";
 const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?v=" + APP_VERSION, "./app.bundle.js?v=" + APP_VERSION, "./webllm.js", "./manifest.json", "./models-free.json", "./skills.json", "./skills-catalog.json", "./icon-192.png", "./icon-512.png", "./version.json",
   "./fonts/NotoSansBengali-VF.ttf",
   "./fonts/space-grotesk-latin-400-normal.woff2", "./fonts/space-grotesk-latin-500-normal.woff2", "./fonts/space-grotesk-latin-600-normal.woff2", "./fonts/space-grotesk-latin-700-normal.woff2",
@@ -7,7 +7,13 @@ const ASSETS = ["./", "./index.html", "./styles.css?v=" + APP_VERSION, "./db.js?
   "./fonts/orbitron-latin-600-normal.woff2", "./fonts/orbitron-latin-800-normal.woff2"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
+  // Precache per asset: a single 404 (e.g. dist/webllm.js is deliberately not
+  // shipped inside the native APK) must not abandon the whole offline cache.
+  e.waitUntil(
+    caches.open(CACHE).then((c) =>
+      Promise.all(ASSETS.map((url) => c.add(url).catch(() => false)))
+    )
+  );
   self.skipWaiting();
 });
 

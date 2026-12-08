@@ -49,6 +49,7 @@ Source for any version can be browsed with the branch/tag switcher above. Releas
 - **Truly offline AI on Android** — a real native llama.cpp engine runs GGUF models on-device. Downloads pause/resume, survive app kills, and keep running in the background.
 - **One chat, any model** — switch provider/model any time, even mid-answer and between offline ⇄ online. History is per-device, never per-provider.
 - **Bengali-first, correctly rendered** — bundled Noto Sans Bengali shapes conjuncts identically on every device, offline included; Bengali TTS voice output.
+- **Looks like yours** — System / Deep Space / OLED Black / Paper skins, 8 accent presets plus a custom colour picker, and a reduce-motion switch. The choice is applied before first paint and stays on the device.
 - **Learns and stays current** — the *Learn* button saves your corrections; a central skills pack (`skills.json`) syncs daily when online and keeps working offline afterwards.
 - **Private by design** — no accounts, no ads, no analytics. Chats and API keys never leave your device except to the provider *you* pick.
 - **Everywhere** — Android APK/AAB, Windows, Linux, macOS, iOS (unsigned IPA), and installable web/PWA.
@@ -89,7 +90,7 @@ Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 - **No key needed:** FLM Free (default, auto-router over free gateways with failover), OVH AI Endpoints (anonymous free tier)
 - **Free with a free key:** OpenCode Zen*, Aion Labs, Google Gemini, Groq, Cerebras, SambaNova, NVIDIA NIM, Z.ai (GLM), Agnes AI, Hugging Face, Pollinations, OrcaRouter, Runcrate, BazaarLink, Plugsky, DeepInfra, Novita, Hyperbolic, AIML API
 - **Bring your own key:** OpenAI, Anthropic (Claude), Mistral, DeepSeek, xAI (Grok), Together, Fireworks, Perplexity, Cohere, OpenRouter (free models labelled)
-- ****Local / self-hosted:** Ollama, LM Studio, Laya Decision, SubQ (Savant), OmniRoute gateway, Free-LLM Router (localhost:4000)
+- **Local / self-hosted:** Ollama, LM Studio, Laya Decision, SubQ (Savant), OmniRoute gateway, Free-LLM Router (localhost:4000)
 
 \*Zen's chat endpoint sends no CORS headers, so browsers cannot call it directly — chats automatically route through FLM Free with a visible notice. The model list still syncs live from Zen.
 

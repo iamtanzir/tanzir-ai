@@ -1,21 +1,25 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Mr.Robot — R8 / resource-shrinker rules.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Capacitor loads plugins by reflecting over annotated classes, and the JNI
+# bridge in LlamaNativePlugin resolves methods with @JavascriptInterface. Any
+# renaming there breaks the native engine silently, so keep the whole app
+# package and every Capacitor plugin surface intact; the shrinker still strips
+# the unused halves of AppCompat / Core / CoordinatorLayout, which is where the
+# bulk of the size win comes from.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keep class ai.tanzir.mrrobot.** { *; }
+-keep class * extends com.getcapacitor.Plugin { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepclassmembers class * implements java.io.Serializable { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Capacitor's Bridge + WebView plumbing uses reflection and annotations.
+-keep class com.getcapacitor.** { *; }
+-dontwarn com.getcapacitor.**
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep annotations/attributes R8 needs for the reflection above and readable
+# stack traces in release crash reports.
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, SourceFile, LineNumberTable
+-renamesourcefileattribute SourceFile

@@ -1,13 +1,14 @@
 {
-  "version": "1.1.44",
+  "version": "1.1.45",
   "channel": "Stable",
-  "date": "2026-12-07",
-  "released": "07 Dec 2026",
-  "note": "Stable release v1.1.44 — Skills Marketplace এসেছে (install করলেই relevant skill model ব্যবহার করবে), আরও ৭টা free provider যোগ হয়েছে (OVH key ছাড়া!)। Reload করুন।",
+  "date": "2026-12-08",
+  "released": "08 Dec 2026",
+  "note": "Stable release v1.1.45 — নতুন Appearance সিস্টেম এসেছে: System / Deep Space / OLED Black / Paper থিম + accent colour, আরও স্মার্ট update check, আর ~5 MB ছোট APK। Reload করুন।",
   "notes": [
-    "🧩 Skills Marketplace: Settings-এ ১৪টা free skill (PDF/Word/Excel/design/writing/SEO) — install করলে match হওয়া প্রশ্নে model সেটা ব্যবহার করবে, offline-এও। প্রতিদিন online থেকে catalog update হয়।",
-    "🔌 নতুন free provider: OVH AI (key লাগে না!), OrcaRouter, Runcrate, BazaarLink, Plugsky, Aion Labs + Free-LLM Router (আপনার PC-তে)।",
-    "🐛 Live model list-এ embedding model-এর ভুল selection ঠিক করা হয়েছে।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v48)।"
+    "🎨 নতুন Appearance: Settings-এ System / Deep Space / OLED Black / Paper — ৮টি accent preset + custom colour, আগে থেকেই পেইন্ট হয়, cross-fade সহ বদলায়।",
+    "♿ Reduce motion ও low-RAM মোড; ব্যাকগ্রাউন্ডে থাকলে অ্যানিমেশন থামে।",
+    "🔄 Update check এখন আরও স্মার্ট: ETag দিয়ে যাচাই (304 = প্রায় ফ্রি), offline/rate-limit-এ শেষ ভালো তথ্য ব্যবহার, ব্যর্থ হলে সাথে সাথে retry।",
+    "📦 APK ~5 MB ছোট (WebLLM bundle বাদ + R8/resource shrinking), off-screen message render skip।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v49)।"
   ]
 }

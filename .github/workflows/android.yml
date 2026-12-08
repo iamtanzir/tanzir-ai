@@ -56,6 +56,9 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Strip the unused WebLLM bundle (native llama.cpp is used instead)
+        run: node scripts/strip-native-web-assets.js
+
       - name: Build APK
         run: cd android && bash gradlew assembleDirectDebug --no-daemon
 

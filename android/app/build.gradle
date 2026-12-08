@@ -74,8 +74,12 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8 + resource shrinking: Capacitor's reflection surface is kept
+            // in proguard-rules.pro, so the app code survives while unused
+            // AppCompat/Core classes are stripped (≈3 MB of dex).
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }

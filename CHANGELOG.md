@@ -4,7 +4,31 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.44 — 07 Dec 2026 (current stable)
+## v1.1.45 — 08 Dec 2026 (current stable)
+
+- 🎨 **New Appearance system** (Settings → Appearance) — four skins:
+  **System** (follows the device), **Deep Space** (the classic neon dark),
+  **OLED Black** (true #000, saves power on AMOLED) and **Paper** (clean
+  light mode). 8 accent presets plus a **custom colour picker**: buttons,
+  glows, gradients, charts and highlights all re-tint together. The skin is
+  stored on the device, applied **before first paint** (no wrong-theme
+  flash) and switches with a snapshot cross-fade — the same model as
+  Encrypted-DNS.
+- ♿ **Reduce motion** toggle that also follows the OS-level setting, plus a
+  low-RAM profile that drops the decorative orbs/scanline on weak phones
+  and pauses every animation while the app is in the background.
+- 🔄 **Smarter update checks** — version.json is revalidated with ETag
+  (an unchanged check costs a 304), the last good payload is used when the
+  network is down or the CDN rate-limits, failed checks retry immediately
+  instead of waiting, and the poll interval moved from 3 to 10 minutes
+  (focus/visibility re-checks are throttled to one a minute).
+- 📦 **APK ~5 MB smaller** — the WebLLM bundle (5.87 MB) is no longer
+  packed into the APK (native llama.cpp handles offline AI), and R8 code
+  + resource shrinking is enabled with keep rules for the Capacitor bridge
+  and the JNI plugins. Off-screen messages skip layout/paint.
+- 🛠️ Service worker cache: `tanzir-ai-v49`.
+
+## v1.1.44 — 07 Dec 2026
 
 - 🧩 **Skills Marketplace** (Settings → Skills Marketplace) — install
   curated free skills (documents: PDF/Word/PowerPoint/Excel, writing,

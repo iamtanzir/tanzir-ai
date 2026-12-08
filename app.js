@@ -4,9 +4,9 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.44";
+const APP_VERSION = "1.1.45";
 const APP_CHANNEL = "Stable";
-const APP_RELEASE_DATE = "07 Dec 2026";
+const APP_RELEASE_DATE = "08 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
 const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -764,6 +764,245 @@ function updateMicTitle() {
   if (!btn || btn.classList.contains("unsupported")) return;
   btn.title = "Speak — ভয়েসে লিখুন (Auto · " + resolveSpeechLang() + ") · tap to start / stop";
 }
+
+// ---------- Appearance: skins + accent colour ----------
+// Same model as Encrypted-DNS: four theme modes (System / Deep Space / OLED
+// Black / Paper) and an accent palette, persisted per device. Switching themes
+// cross-fades a snapshot of the old frame instead of animating every colour.
+const APPEARANCE_KEY = STORAGE_PREFIX + "appearance";
+const ACCENT_PRESETS = [
+  { id: "cyan", name: "Neon Cyan", accent: "#22d3ee", accent2: "#8b5cf6" },
+  { id: "emerald", name: "Shield Green", accent: "#34d399", accent2: "#0ea5e9" },
+  { id: "violet", name: "Deep Violet", accent: "#a78bfa", accent2: "#22d3ee" },
+  { id: "amber", name: "Signal Amber", accent: "#fbbf24", accent2: "#fb7185" },
+  { id: "rose", name: "Laser Rose", accent: "#fb7185", accent2: "#a855f7" },
+  { id: "ice", name: "Ice Blue", accent: "#60a5fa", accent2: "#22d3ee" },
+  { id: "lime", name: "Terminal Lime", accent: "#a3e635", accent2: "#22d3ee" },
+  { id: "mono", name: "Mono Steel", accent: "#cbd5e1", accent2: "#94a3b8" },
+];
+const THEME_MODES = ["system", "dark", "oled", "light"];
+let appearance = { mode: "system", accent: ACCENT_PRESETS[0].accent, accent2: ACCENT_PRESETS[0].accent2, reduceMotion: false };
+
+const isHexColor = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+function hexToRgbTriplet(hex) {
+  const h = String(hex || "").replace("#", "");
+  if (h.length !== 6) return "34, 211, 238";
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(", ");
+}
+// Ink colour for text drawn on top of an accent fill: dark on bright accents,
+// white on deep ones. Keeps custom colours readable everywhere.
+function accentInk(hex) {
+  const [r, g, b] = hexToRgbTriplet(hex).split(",").map((n) => Number(n) / 255);
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return lum > 0.42 ? "#04121a" : "#ffffff";
+}
+
+// Blend two #rrggbb colours; ratio is how much of `target` wins (0..1).
+function mixHex(hex, targetHex, ratio) {
+  const a = hexToRgbTriplet(hex).split(",").map(Number);
+  const b = hexToRgbTriplet(targetHex).split(",").map(Number);
+  const t = Math.max(0, Math.min(1, ratio));
+  return "#" + a
+    .map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0"))
+    .join("");
+}
+
+// Custom accents get a complementary second colour so gradients stay
+// two-tone instead of collapsing into a flat block.
+function shiftHue(hex, degrees) {
+  const [r, g, b] = hexToRgbTriplet(hex).split(",").map((n) => Number(n) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+  }
+  h = (h + degrees + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  const rgb = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x]
+    : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return "#" + rgb.map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+}
+
+function loadAppearance() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || "{}");
+    if (raw && typeof raw === "object") appearance = { ...appearance, ...raw };
+  } catch (e) {}
+  if (!THEME_MODES.includes(appearance.mode)) appearance.mode = "system";
+  if (!isHexColor(appearance.accent)) appearance.accent = ACCENT_PRESETS[0].accent;
+  if (!isHexColor(appearance.accent2)) appearance.accent2 = ACCENT_PRESETS[0].accent2;
+  appearance.reduceMotion = !!appearance.reduceMotion;
+}
+
+function resolvedTheme() {
+  if (appearance.mode !== "system") return appearance.mode;
+  try { return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; } catch (e) { return "dark"; }
+}
+
+function applyAppearance(opts) {
+  const options = opts || {};
+  const root = document.documentElement;
+  const theme = resolvedTheme();
+  const write = () => {
+    root.dataset.theme = theme;
+    if (appearance.reduceMotion) root.dataset.motion = "reduce";
+    else delete root.dataset.motion;
+    root.style.setProperty("--accent", appearance.accent);
+    root.style.setProperty("--accent-rgb", hexToRgbTriplet(appearance.accent));
+    root.style.setProperty("--accent-2", appearance.accent2);
+    root.style.setProperty("--accent-2-rgb", hexToRgbTriplet(appearance.accent2));
+    root.style.setProperty("--on-accent", accentInk(appearance.accent));
+    // Ink variants keep accent-tinted labels readable on both canvases; a
+    // custom accent updates them too (no hardcoded cyan/violet leftovers).
+    const inkTo = theme === "light" ? "#000000" : "#ffffff";
+    const inkAmount = theme === "light" ? 0.42 : 0.45;
+    root.style.setProperty("--accent-ink", mixHex(appearance.accent, inkTo, inkAmount));
+    root.style.setProperty("--accent-2-ink", mixHex(appearance.accent2, inkTo, inkAmount));
+    root.style.setProperty("--accent-soft-ink", mixHex(appearance.accent, inkTo, theme === "light" ? 0.24 : 0.72));
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", theme === "light" ? "#f4f7fb" : theme === "oled" ? "#000000" : "#05070c");
+    updateAppearanceUI();
+  };
+  let reduce = appearance.reduceMotion;
+  try { reduce = reduce || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+  if (options.animate && !reduce && typeof document.startViewTransition === "function") {
+    document.startViewTransition(write);
+  } else {
+    if (options.animate && !reduce) {
+      // No View Transitions (older WebView): fade a veil of the old background
+      // over the new frame so the skin change still feels deliberate.
+      let oldBg = "#05070c";
+      try { oldBg = getComputedStyle(document.body).backgroundColor || oldBg; } catch (e) {}
+      write();
+      const veil = document.createElement("div");
+      veil.className = "theme-veil";
+      veil.style.background = oldBg;
+      veil.addEventListener("animationend", () => veil.remove());
+      document.body.appendChild(veil);
+      setTimeout(() => veil.remove(), 420);
+      return;
+    }
+    write();
+  }
+}
+
+function saveAppearance() {
+  try { localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance)); } catch (e) {}
+}
+
+function setThemeMode(mode) {
+  if (!THEME_MODES.includes(mode)) return;
+  appearance.mode = mode;
+  applyAppearance({ animate: true });
+  saveAppearance();
+}
+
+function setAccent(accent, accent2) {
+  if (!isHexColor(accent)) return;
+  appearance.accent = accent;
+  appearance.accent2 = isHexColor(accent2) ? accent2 : shiftHue(accent, -42);
+  applyAppearance({ animate: false });
+  saveAppearance();
+  updateAppearanceUI();
+}
+
+function renderAccentSwatches() {
+  const row = $("#accentRow");
+  if (!row) return;
+  const custom = row.querySelector(".accent-custom");
+  row.querySelectorAll(".accent-swatch").forEach((el) => el.remove());
+  ACCENT_PRESETS.forEach((preset) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "accent-swatch";
+    btn.dataset.accent = preset.accent;
+    btn.dataset.accent2 = preset.accent2;
+    btn.title = preset.name;
+    btn.setAttribute("aria-label", preset.name);
+    btn.setAttribute("aria-pressed", "false");
+    btn.style.setProperty("--sw", preset.accent);
+    if (custom) row.insertBefore(btn, custom);
+    else row.appendChild(btn);
+  });
+}
+
+function updateAppearanceUI() {
+  const root = document.documentElement;
+  const mode = appearance.mode;
+  document.querySelectorAll("#themeGrid .theme-card").forEach((card) => {
+    const active = card.dataset.themeChoice === mode;
+    card.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  document.querySelectorAll("#accentRow .accent-swatch").forEach((dot) => {
+    const active = dot.dataset.accent.toLowerCase() === appearance.accent.toLowerCase();
+    dot.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  const custom = $("#accentCustom");
+  if (custom) custom.value = appearance.accent;
+  const motion = $("#reduceMotion");
+  if (motion) motion.checked = appearance.reduceMotion;
+  void root;
+}
+
+function wireAppearance() {
+  renderAccentSwatches();
+  document.querySelectorAll("#themeGrid .theme-card").forEach((card) => {
+    card.addEventListener("click", () => setThemeMode(card.dataset.themeChoice));
+  });
+  const row = $("#accentRow");
+  if (row) {
+    row.addEventListener("click", (e) => {
+      const dot = e.target.closest(".accent-swatch");
+      if (!dot) return;
+      setAccent(dot.dataset.accent, dot.dataset.accent2);
+    });
+  }
+  const custom = $("#accentCustom");
+  if (custom) custom.addEventListener("input", () => setAccent(custom.value));
+  const motion = $("#reduceMotion");
+  if (motion) {
+    motion.checked = appearance.reduceMotion;
+    motion.addEventListener("change", () => {
+      appearance.reduceMotion = motion.checked;
+      applyAppearance({ animate: false });
+      saveAppearance();
+    });
+  }
+  try {
+    matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+      if (appearance.mode === "system") applyAppearance({ animate: true });
+    });
+  } catch (e) {}
+  try {
+    matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => {
+      applyAppearance({ animate: false });
+    });
+  } catch (e) {}
+  applyPerfProfile();
+  document.addEventListener("visibilitychange", () => {
+    document.documentElement.classList.toggle("tab-hidden", document.visibilityState === "hidden");
+  });
+  updateAppearanceUI();
+}
+
+// Low-RAM phones pay for every composited layer; the orbs + scanline are pure
+// decoration, so drop them (and prefer no blur) on genuinely weak hardware.
+// Detection is conservative: only ≤2 GB or ≤2 cores, never a guess from UA.
+function applyPerfProfile() {
+  const mem = typeof navigator.deviceMemory === "number" ? navigator.deviceMemory : 0;
+  const cores = typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : 0;
+  const lite = (mem && mem <= 2) || (cores && cores <= 2);
+  document.documentElement.classList.toggle("perf-lite", !!lite);
+}
+
 
 // ---------- API keys ----------
 function loadApiKeys() {
@@ -2040,6 +2279,8 @@ function saveOfflineModels() {
 }
 async function loadWebLLM() {
   if (_webllm) return _webllm;
+  // The native app ships no WebLLM bundle — llama.cpp is compiled in instead.
+  if (isNativeApp()) throw new Error("WebLLM is not bundled in the native app");
   _webllm = await import(offlineWebllmUrl());
   return _webllm;
 }
@@ -2187,7 +2428,9 @@ function maybeInitNativeHub() {
   }
 }
 function maybeRenderOfflineHub() {
-  if (!_offlineHubRendered) renderOfflineHub();
+  // The WebGPU hub is web-only: inside the APK the WebLLM bundle is not
+  // shipped at all (native llama.cpp replaces it), so never even import it.
+  if (!isNativeApp() && !_offlineHubRendered) renderOfflineHub();
   renderHfPcList();
   maybeInitNativeHub();
 }
@@ -2218,6 +2461,7 @@ async function renderHfPcList() {
   }
 }
 async function renderOfflineHub() {
+  if (isNativeApp()) return;
   const box = $("#offlineHubList");
   if (!box) return;
   refreshOfflineStorageInfo();
@@ -4753,6 +4997,68 @@ function showInstallPrompt() {
   refreshInstallButton();
 }
 
+function readUpdateCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(UPDATE_CACHE_KEY) || "null");
+    if (raw && raw.data && raw.data.version) return raw;
+  } catch (e) {}
+  return null;
+}
+
+// Version metadata with ETag revalidation (the same idea as Encrypted-DNS's
+// GitHubUpdateController): an unchanged check costs a 304, rate-limit or
+// server hiccups fall back to the last good payload, and an offline device
+// can still recognise a newer release from its cache.
+//
+// Conditional requests are same-origin only. GitHub Pages answers OPTIONS
+// with 405 and sends no CORS headers on a 304, so a cross-origin
+// `If-None-Match` (the APK reading the deployed version.json) would fail
+// preflight and freeze the app on cached data forever.
+async function fetchReleaseInfo(base) {
+  const cached = readUpdateCache();
+  if (base) {
+    try {
+      const res = await fetch(base + "version.json?ts=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) {
+        if (cached && res.status !== 404) return cached.data;
+        throw new Error("http " + res.status);
+      }
+      const data = await res.json();
+      const version = String((data && data.version) || "").trim();
+      if (version) {
+        try { localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ etag: "", data, at: Date.now() })); } catch (e) {}
+      }
+      return data;
+    } catch (e) {
+      if (cached) return cached.data;
+      throw e;
+    }
+  }
+  const headers = {};
+  if (cached && cached.etag) headers["If-None-Match"] = cached.etag;
+  let res;
+  try {
+    res = await fetch("version.json", { cache: "no-store", headers });
+  } catch (e) {
+    if (cached) return cached.data;
+    throw e;
+  }
+  if (res.status === 304 && cached) return cached.data;
+  if (!res.ok) {
+    // 404 means the deployment is wrong — don't mask it with stale data.
+    if (cached && res.status !== 404) return cached.data;
+    throw new Error("http " + res.status);
+  }
+  const data = await res.json();
+  const version = String((data && data.version) || "").trim();
+  if (version) {
+    try {
+      localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ etag: res.headers.get("ETag") || "", data, at: Date.now() }));
+    } catch (e) {}
+  }
+  return data;
+}
+
 async function manualUpdateCheck() {
   const btn = $("#installAppBtn");
   if (!btn) return;
@@ -4764,9 +5070,7 @@ async function manualUpdateCheck() {
     if (isDesktopApp() || isIosNative) {
       // Desktop/iOS apps cannot self-update from a bundled file: compare
       // versions live, then send the user to the release download page.
-      const res = await fetch(NATIVE_UPDATE_BASE + "version.json?ts=" + Date.now(), { cache: "no-store" });
-      if (!res.ok) throw new Error("http " + res.status);
-      const data = await res.json();
+      const data = await fetchReleaseInfo(NATIVE_UPDATE_BASE);
       const remote = String(data.version || "").trim();
       if (remote && isNewerVersion(remote, APP_VERSION)) {
         setInstallBtn("Update available", "check");
@@ -4843,11 +5147,16 @@ window.addEventListener("appinstalled", () => {
 // Compares the running version with version.json. After the developer pushes a new
 // release, the next time a user opens/focuses the app a popup lists what changed and
 // offers a one-click reload. Chat history lives in IndexedDB, so it survives reloads.
-const UPDATE_CHECK_INTERVAL = 3 * 60 * 1000;
+const UPDATE_CHECK_INTERVAL = 10 * 60 * 1000;
+// A re-check triggered by focus/visibility is ignored when a check just ran;
+// the interval above still guarantees a fresh look every 10 minutes.
+const UPDATE_RECHECK_GAP = 60 * 1000;
+const UPDATE_CACHE_KEY = STORAGE_PREFIX + "updateCache";
 const UPDATE_DISMISS_KEY = STORAGE_PREFIX + "updateDismissed";
 let updateChecking = false;
 let updateDismissedVersion = "";
 let updateToastHideTimer = null;
+let lastUpdateCheckAt = 0;
 // The Android app is a bundled build: its version.json is the one inside the
 // APK, so update checks must read the deployed site instead.
 const NATIVE_UPDATE_BASE = "https://iamtanzir.github.io/tanzir-ai/";
@@ -4987,12 +5296,13 @@ function hideUpdateToast() {
 
 async function checkForUpdate(force) {
   if (updateChecking || !/^https?:$/.test(location.protocol) || (!force && document.visibilityState === "hidden")) return "none";
+  const now = Date.now();
+  if (!force && lastUpdateCheckAt && now - lastUpdateCheckAt < UPDATE_RECHECK_GAP) return "none";
   updateChecking = true;
+  lastUpdateCheckAt = now;
   try {
     const source = isNativeApp() ? NATIVE_UPDATE_BASE : "";
-    const res = await fetch(source + "version.json?ts=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) return "error";
-    const data = await res.json();
+    const data = await fetchReleaseInfo(source);
     const remote = String(data.version || "").trim();
     if (remote && isNewerVersion(remote, APP_VERSION) && remote !== updateDismissedVersion) {
       if (isNativeApp()) await resolveUpdateChannel();
@@ -5008,7 +5318,9 @@ async function checkForUpdate(force) {
     }
     return "none";
   } catch (e) {
-    // offline or file:// — silently ignore
+    // offline or file:// — retry on the next focus/online event instead of
+    // burning the 10-minute window on a failed request
+    lastUpdateCheckAt = 0;
     return "error";
   } finally {
     updateChecking = false;
@@ -5154,6 +5466,10 @@ async function loadBundledModelCatalog() {
 
 // ---------- Init ----------
 async function init() {
+  // Skin first: the inline bootstrap already picked the saved theme before
+  // paint; this re-applies validated values (and the accent palette).
+  loadAppearance();
+  applyAppearance();
   readRemoteModelsCache();
   loadSettings();
   loadApiKeys();
@@ -5165,6 +5481,7 @@ async function init() {
   populateProviders();
   populateModels();
   wireEvents();
+  wireAppearance();
   await migrateConversationScope();
   state._profileId = await getProfileId();
   await loadEvolutions();
