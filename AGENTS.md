@@ -38,6 +38,14 @@ the same rule.
   last tag. `scripts/bump-version.js` enforces both; `--force` is allowed
   only for a genuine security/crash hotfix or one deliberately large
   release.
+- **Never raise the version number just to re-ship a fix.** If a release
+  that shipped today turns out broken, fix forward on `main` and replace
+  that release's binaries under the **same** version/tag (rebuild, then
+  `gh release upload --clobber` for APK/AAB, delete + re-run
+  `release-all.yml` for the same tag for the other platforms). A new
+  number is only for a new batch — the count must not grow because of one
+  fix. (Learned 08 Dec 2026: a visual model-hub bug briefly got a same-day
+  1.1.46 bump; it was undone and fixed inside v1.1.45 instead.)
 - Commit messages carry the change; they must not imply a version bump.
   Users see version changes only in GitHub tags/releases and in the app's
   update note when a release actually ships.
