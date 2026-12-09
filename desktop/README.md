@@ -27,7 +27,7 @@ npm run build
 # 2. Native bundle for this OS
 cd desktop/src-tauri
 npx tauri build --bundles nsis        # Windows installer + app binary
-npx tauri build --bundles dmg         # macOS .dmg and .app
+npx tauri build --bundles app,dmg       # macOS .app and .dmg (dmg-only deletes the .app)
 npx tauri build --bundles appimage,deb  # Linux
 ```
 
@@ -68,7 +68,9 @@ archive and fails if a package is empty, corrupt or built from another version.
   `APPLE_ID` + `APPLE_PASSWORD` (app-specific password).
 - **macOS (legacy manual):** `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
   `APPLE_SIGNING_IDENTITY`. Unsigned builds still produce a working DMG that
-  opens with right-click → Open when no signing secrets are set.
+  opens with right-click → Open when no signing secrets are set. Creating the
+  certificate (CSR → Developer ID Application cert → `.p12` export → base64)
+  is documented step-by-step in [`docs/SIGNING.md`](../docs/SIGNING.md) (Path A).
 
 ## What works on desktop
 

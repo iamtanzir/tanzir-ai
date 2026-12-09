@@ -8,7 +8,7 @@
  * Runs on that platform's own runner, so it may call platform tools
  * (signtool on Windows, ditto on macOS, tar on Linux).
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -117,11 +117,24 @@ switch (TARGET) {
     if (fs.existsSync(out)) fs.rmSync(out);
     execFileSync("ditto", ["-c", "-k", "--keepParent", appDir, out]);
     console.log(`  MrRobot-macOS-${label}.zip  ${(fs.statSync(out).size / 1024 / 1024).toFixed(2)} MB`);
-    if (process.env.APPLE_CERTIFICATE) {
-      execFileSync("codesign", ["--verify", "--deep", "--strict", appDir], { stdio: "inherit" });
-      console.log("  codesign: valid");
+    const signed = Boolean(process.env.APPLE_CERTIFICATE || process.env.MATCH_SIGNING_IDENTITY);
+    if (signed) {
+      execFileSync("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appDir], { stdio: "inherit" });
+      // `codesign -dv` reports on stderr; the authority must be Developer ID.
+      const dv = spawnSync("codesign", ["-dv", "--verbose=4", appDir], { encoding: "utf8" });
+      const details = `${dv.stdout || ""}\n${dv.stderr || ""}`;
+      if (!details.includes("Authority=Developer ID Application")) {
+        throw new Error("codesign authority is not Developer ID Application");
+      }
+      console.log("  codesign: valid (Developer ID Application)");
+      const notarized = Boolean(process.env.APPLE_ID && process.env.APPLE_PASSWORD && process.env.APPLE_TEAM_ID);
+      if (notarized) {
+        execFileSync("xcrun", ["stapler", "validate", appDir], { stdio: "inherit" });
+        execFileSync("spctl", ["--assess", "--type", "execute", "-vv", appDir], { stdio: "inherit" });
+        console.log("  notarization: staple valid, Gatekeeper accepts the app");
+      }
     } else {
-      console.log("  codesign: unsigned build (no APPLE_CERTIFICATE)");
+      console.log("  codesign: unsigned build (no signing secrets configured)");
     }
     if (extractedRoot) fs.rmSync(extractedRoot, { recursive: true, force: true });
     break;
