@@ -1,40 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Mr.Robot by Tanzir — multi-provider AI chat console">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#030712"/>
-      <stop offset="0.55" stop-color="#0a0f24"/>
-      <stop offset="1" stop-color="#160a30"/>
+      <stop offset="0" stop-color="#04060a"/>
+      <stop offset="0.55" stop-color="#070b13"/>
+      <stop offset="1" stop-color="#0a0f1c"/>
     </linearGradient>
-    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#22d3ee"/>
-      <stop offset="0.55" stop-color="#8b5cf6"/>
-      <stop offset="1" stop-color="#f472b6"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
     </linearGradient>
-    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.55" stop-color="#bfe9ff"/>
-      <stop offset="1" stop-color="#c4b5fd"/>
+      <stop offset="1" stop-color="#b9c6e6"/>
     </linearGradient>
-    <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
-      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.06"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.10"/>
-    </linearGradient>
-    <linearGradient id="glassEdge" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="0.5" stop-color="#22d3ee" stop-opacity="0.30"/>
-      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0.40"/>
-    </linearGradient>
-    <linearGradient id="robotBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1d3352"/>
-      <stop offset="0.5" stop-color="#0a1526"/>
-      <stop offset="1" stop-color="#233d63"/>
-    </linearGradient>
-    <radialGradient id="screenGrad" cx="50%" cy="38%" r="75%">
-      <stop offset="0" stop-color="#11506b"/>
-      <stop offset="0.6" stop-color="#082336"/>
-      <stop offset="1" stop-color="#04101f"/>
-    </radialGradient>
     <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
       <stop offset="0" stop-color="#22d3ee" stop-opacity="0.55"/>
       <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
@@ -43,124 +21,63 @@
       <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.5"/>
       <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowPink" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#f472b6" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#f472b6" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowAmber" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#fbbf24" stop-opacity="0"/>
-    </radialGradient>
     <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
-      <path d="M48 0H0V48" fill="none" stroke="#78aaff" stroke-opacity="0.09" stroke-width="1"/>
+      <path d="M48 0H0V48" fill="none" stroke="#78aaff" stroke-opacity="0.07" stroke-width="1"/>
     </pattern>
-    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="16"/>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
     </filter>
-    <filter id="shadowSoft" x="-60%" y="-120%" width="220%" height="340%">
-      <feGaussianBlur stdDeviation="5"/>
-    </filter>
-    <clipPath id="robotPanelClip">
-      <rect x="940" y="44" width="292" height="222" rx="24"/>
-    </clipPath>
   </defs>
 
-  <!-- backdrop: deep space with multi-colour nebula -->
+  <!-- backdrop -->
   <rect width="1280" height="360" fill="url(#bg)"/>
   <rect width="1280" height="360" fill="url(#grid)"/>
-  <ellipse cx="150" cy="30" rx="350" ry="250" fill="url(#glowCyan)"/>
-  <ellipse cx="1160" cy="340" rx="380" ry="270" fill="url(#glowViolet)"/>
-  <ellipse cx="830" cy="-60" rx="320" ry="220" fill="url(#glowPink)"/>
-  <ellipse cx="60" cy="370" rx="300" ry="210" fill="url(#glowAmber)"/>
-  <g fill="#ffffff">
-    <circle cx="90" cy="150" r="2" opacity="0.6"/>
-    <circle cx="250" cy="52" r="1.6" opacity="0.45"/>
-    <circle cx="520" cy="90" r="1.8" opacity="0.5"/>
-    <circle cx="690" cy="230" r="1.6" opacity="0.4"/>
-    <circle cx="880" cy="60" r="2" opacity="0.55"/>
-    <circle cx="1210" cy="120" r="1.8" opacity="0.5"/>
-    <circle cx="420" cy="320" r="1.6" opacity="0.4"/>
-    <circle cx="60" cy="290" r="1.8" opacity="0.45"/>
-  </g>
-  <rect x="0" y="0" width="1280" height="360" fill="none" stroke="#22d3ee" stroke-opacity="0.16" stroke-width="2"/>
+  <ellipse cx="140" cy="40" rx="330" ry="240" fill="url(#glowCyan)"/>
+  <ellipse cx="1150" cy="330" rx="360" ry="260" fill="url(#glowViolet)"/>
+  <rect x="0" y="0" width="1280" height="360" fill="none" stroke="#22d3ee" stroke-opacity="0.18" stroke-width="2"/>
 
-  <!-- glass panels -->
-  <g>
-    <rect x="48" y="34" width="664" height="214" rx="24" fill="url(#glassGrad)" stroke="url(#glassEdge)" stroke-width="1.5"/>
-    <ellipse cx="380" cy="42" rx="300" ry="24" fill="#ffffff" opacity="0.09" filter="url(#soft)"/>
-    <rect x="940" y="44" width="292" height="222" rx="24" fill="url(#glassGrad)" stroke="url(#glassEdge)" stroke-width="1.5"/>
-    <ellipse cx="1086" cy="52" rx="130" ry="18" fill="#ffffff" opacity="0.09" filter="url(#soft)"/>
+  <!-- scan line accents -->
+  <g stroke="url(#accent)" stroke-width="2" stroke-linecap="round" opacity="0.8">
+    <line x1="72" y1="60" x2="132" y2="60"/>
+    <line x1="72" y1="60" x2="72" y2="94"/>
   </g>
 
-  <!-- 3D floating cubes between the panels -->
-  <g transform="translate(772 96)">
-    <ellipse cx="0" cy="34" rx="30" ry="8" fill="#000000" opacity="0.35" filter="url(#shadowSoft)"/>
-    <polygon points="0,-26 22,-13 0,0 -22,-13" fill="#67e8f9" opacity="0.95"/>
-    <polygon points="-22,-13 0,0 0,26 -22,13" fill="#22d3ee" opacity="0.8"/>
-    <polygon points="0,0 22,-13 22,13 0,26" fill="#0e7490" opacity="0.75"/>
+  <!-- robot glyph -->
+  <g transform="translate(1010 84)" fill="none" stroke="url(#accent)" stroke-width="3" stroke-linejoin="round">
+    <rect x="8" y="34" width="150" height="112" rx="26" fill="#071120" stroke-opacity="0.9"/>
+    <rect x="34" y="62" width="98" height="46" rx="14" fill="#0b1b30" stroke-opacity="0.9"/>
+    <circle cx="60" cy="84" r="7" fill="#22d3ee" stroke="none"/>
+    <circle cx="106" cy="84" r="7" fill="#22d3ee" stroke="none"/>
+    <line x1="83" y1="34" x2="83" y2="14"/>
+    <circle cx="83" cy="10" r="6" fill="#8b5cf6" stroke="none"/>
+    <path d="M46 118h74" stroke-opacity="0.55"/>
+    <path d="M8 62H-14M166 62h22" stroke-opacity="0.55"/>
   </g>
-  <g transform="translate(852 198) scale(0.62)">
-    <ellipse cx="0" cy="36" rx="32" ry="8" fill="#000000" opacity="0.35" filter="url(#shadowSoft)"/>
-    <polygon points="0,-26 22,-13 0,0 -22,-13" fill="#c4b5fd" opacity="0.95"/>
-    <polygon points="-22,-13 0,0 0,26 -22,13" fill="#8b5cf6" opacity="0.8"/>
-    <polygon points="0,0 22,-13 22,13 0,26" fill="#5b21b6" opacity="0.75"/>
-  </g>
-  <g transform="translate(720 182) scale(0.45)">
-    <ellipse cx="0" cy="36" rx="32" ry="8" fill="#000000" opacity="0.35" filter="url(#shadowSoft)"/>
-    <polygon points="0,-26 22,-13 0,0 -22,-13" fill="#f9a8d4" opacity="0.95"/>
-    <polygon points="-22,-13 0,0 0,26 -22,13" fill="#ec4899" opacity="0.8"/>
-    <polygon points="0,0 22,-13 22,13 0,26" fill="#9d174d" opacity="0.75"/>
-  </g>
-
-  <!-- robot on its glass panel -->
-  <g clip-path="url(#robotPanelClip)">
-    <g transform="translate(1012 66)">
-      <circle cx="74" cy="86" r="88" fill="none" stroke="url(#accentGrad)" stroke-width="2" stroke-dasharray="6 10" opacity="0.55"/>
-      <circle cx="162" cy="86" r="4.5" fill="#f472b6"/>
-      <circle cx="12" cy="24" r="3.5" fill="#22d3ee"/>
-      <ellipse cx="83" cy="160" rx="80" ry="12" fill="#000000" opacity="0.4" filter="url(#shadowSoft)"/>
-      <circle cx="83" cy="10" r="14" fill="#f472b6" opacity="0.3" filter="url(#soft)"/>
-      <g fill="none" stroke-width="3" stroke-linejoin="round">
-        <line x1="83" y1="34" x2="83" y2="15" stroke="#f472b6"/>
-        <rect x="-2" y="58" width="14" height="32" rx="6" fill="url(#robotBody)" stroke="url(#accentGrad)"/>
-        <rect x="154" y="58" width="14" height="32" rx="6" fill="url(#robotBody)" stroke="url(#accentGrad)"/>
-        <rect x="8" y="34" width="150" height="112" rx="26" fill="url(#robotBody)" stroke="url(#accentGrad)"/>
-        <rect x="34" y="60" width="98" height="48" rx="14" fill="url(#screenGrad)" stroke="#22d3ee" stroke-opacity="0.55"/>
-        <path d="M8 62H-14M166 62h22" stroke="url(#accentGrad)" stroke-opacity="0.6"/>
-      </g>
-      <circle cx="83" cy="10" r="6.5" fill="#f472b6"/>
-      <circle cx="60" cy="84" r="11" fill="#22d3ee" opacity="0.35"/>
-      <circle cx="106" cy="84" r="11" fill="#22d3ee" opacity="0.35"/>
-      <circle cx="60" cy="84" r="5.5" fill="#a5f3fc"/>
-      <circle cx="106" cy="84" r="5.5" fill="#a5f3fc"/>
-      <line x1="64" y1="98" x2="102" y2="98" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round" opacity="0.75"/>
-      <rect x="46" y="120" width="74" height="9" rx="4.5" fill="url(#accentGrad)"/>
-      <path d="M46 140h74" stroke="#8fa3c8" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
-    </g>
+  <g transform="translate(988 56)" fill="none" stroke="#22d3ee" stroke-opacity="0.35" stroke-dasharray="6 10" stroke-width="2">
+    <circle cx="90" cy="90" r="104"/>
   </g>
 
   <!-- text block -->
   <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
-    <text x="76" y="86" fill="#67e8f9" font-size="17" font-weight="700" letter-spacing="6">// NEURAL INTERFACE</text>
-    <text x="74" y="162" fill="url(#titleGrad)" font-size="82" font-weight="800" letter-spacing="1">Mr.Robot</text>
-    <text x="76" y="208" fill="url(#accentGrad)" font-size="38" font-weight="700" letter-spacing="1">by Tanzir</text>
-    <text x="76" y="238" fill="#a9bde0" font-size="17" letter-spacing="0.4">38 AI providers · Bengali-first · free by default · PWA ready</text>
+    <text x="72" y="118" fill="#22d3ee" font-size="18" font-weight="700" letter-spacing="6">// NEURAL INTERFACE</text>
+    <text x="72" y="214" fill="url(#title)" font-size="86" font-weight="800" letter-spacing="1">Mr.Robot</text>
+    <text x="74" y="264" fill="url(#accent)" font-size="40" font-weight="700" letter-spacing="1">by Tanzir</text>
+    <text x="76" y="308" fill="#8fa3c8" font-size="19" letter-spacing="0.6">28 AI providers · Bengali-first · free by default · PWA ready</text>
   </g>
-  <text x="76" y="292" fill="#d8b4fe" font-size="17" font-weight="600" font-family="'Noto Sans Bengali', 'Segoe UI', Arial, sans-serif">বাংলা-প্রথম AI চ্যাট — ইন্টারনেট ছাড়াই চলবে</text>
 
-  <!-- glass chip row -->
+  <!-- chip row -->
   <g font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700">
-    <g transform="translate(612 272)">
-      <rect width="130" height="36" rx="18" fill="url(#glassGrad)" stroke="#22d3ee" stroke-opacity="0.6" stroke-width="1.5"/>
-      <text x="65" y="23" fill="#7de9ff" text-anchor="middle">FLM FREE</text>
+    <g transform="translate(700 300)">
+      <rect width="120" height="34" rx="17" fill="#0a1626" stroke="#22d3ee" stroke-opacity="0.45"/>
+      <text x="60" y="22" fill="#7de9ff" text-anchor="middle">FLM FREE</text>
     </g>
-    <g transform="translate(754 272)">
-      <rect width="140" height="36" rx="18" fill="url(#glassGrad)" stroke="#a78bfa" stroke-opacity="0.65" stroke-width="1.5"/>
-      <text x="70" y="23" fill="#d6bcfa" text-anchor="middle">NO API KEY</text>
+    <g transform="translate(832 300)">
+      <rect width="130" height="34" rx="17" fill="#0a1626" stroke="#8b5cf6" stroke-opacity="0.5"/>
+      <text x="65" y="22" fill="#c4b5fd" text-anchor="middle">NO API KEY</text>
     </g>
-    <g transform="translate(906 272)">
-      <rect width="204" height="36" rx="18" fill="url(#glassGrad)" stroke="#4ade80" stroke-opacity="0.6" stroke-width="1.5"/>
-      <text x="102" y="23" fill="#86efac" text-anchor="middle">FULL OFFLINE SUPPORT</text>
+    <g transform="translate(974 300)">
+      <rect width="196" height="34" rx="17" fill="#0a1626" stroke="#22c55e" stroke-opacity="0.5"/>
+      <text x="98" y="22" fill="#86efac" text-anchor="middle">FULL OFFLINE SUPPORT</text>
     </g>
   </g>
 </svg>

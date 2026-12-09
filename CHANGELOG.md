@@ -4,7 +4,34 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.45 — 08 Dec 2026 (current stable)
+## v1.1.46 — 09 Dec 2026 (current stable)
+
+- 🧠 **Multiple offline models can stay loaded at once** — picking **Use** on a
+  second GGUF no longer unloads the first: every loaded model stays resident
+  in RAM, switching between them is instant (no reload), and only the active
+  one generates. A hub card that is loaded but inactive shows **In RAM** with
+  an **Unload** button to free it without deleting the file. If the combined
+  RAM estimate would exceed ~85% of free memory, the app warns before loading
+  instead of getting killed mid-load.
+- 🪟 **Glassmorphism + 3D depth across the app** — frosted-glass sidebar,
+  topbar, welcome card, suggestion cards, composer, modals, message bubbles
+  and model/provider cards with layered shadows and hover lifts (tilt on
+  suggestion cards, lift on model cards). Everything is built from the
+  theme tokens, so Deep Space / OLED / Paper and every accent colour
+  re-skin it; low-RAM and reduced-transparency modes drop the blur
+  automatically. The repo banner was refreshed to match.
+- 🔧 **Theme bootstrap no longer blocked by CSP** — the pre-paint appearance
+  script moved to an external `theme-boot.js`, so the saved skin/accent is
+  applied before first paint under the strict `server.js`/Vercel CSP too
+  (previously those deployments flashed the wrong theme). The dev server now
+  serves fonts with correct MIME types as well.
+- 🛠️ Service worker cache: `tanzir-ai-v53`.
+- 📦 All-platform release pipeline: one universal macOS job builds both
+  architectures (fewer queued macOS runners), every package is verified
+  before publishing, and optional fastlane `match` signing via
+  `APPLE_TEAM_ID` is documented in `docs/SIGNING.md`.
+
+## v1.1.45 — 08 Dec 2026
 
 - 🎨 **New Appearance system** (Settings → Appearance) — four skins:
   **System** (follows the device), **Deep Space** (the classic neon dark),

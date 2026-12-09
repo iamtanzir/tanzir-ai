@@ -1,14 +1,12 @@
 {
-  "version": "1.1.45",
+  "version": "1.1.46",
   "channel": "Stable",
-  "date": "2026-12-08",
-  "released": "08 Dec 2026",
-  "note": "Stable release v1.1.45 — নতুন Appearance সিস্টেম এসেছে: System / Deep Space / OLED Black / Paper থিম + accent colour, আরও স্মার্ট update check, আর ~5 MB ছোট APK। Reload করুন।",
+  "date": "2026-12-09",
+  "released": "09 Dec 2026",
+  "note": "Stable release v1.1.46 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
   "notes": [
-    "🎨 নতুন Appearance: Settings-এ System / Deep Space / OLED Black / Paper — ৮টি accent preset + custom colour, আগে থেকেই পেইন্ট হয়, cross-fade সহ বদলায়।",
-    "♿ Reduce motion ও low-RAM মোড; ব্যাকগ্রাউন্ডে থাকলে অ্যানিমেশন থামে।",
-    "🔄 Update check এখন আরও স্মার্ট: ETag দিয়ে যাচাই (304 = প্রায় ফ্রি), offline/rate-limit-এ শেষ ভালো তথ্য ব্যবহার, ব্যর্থ হলে সাথে সাথে retry।",
-    "📦 APK ~5 MB ছোট (WebLLM bundle বাদ + R8/resource shrinking), off-screen message render skip।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v49)।"
+    "🧠 একাধিক offline মডেল একসাথে RAM-এ লোড করা যায় — দ্বিতীয় মডেল Use করলে প্রথমটি আর unload হবে না, বদলানো হবে তাৎক্ষণিক। RAM প্রায় পূর্ণ হলে সতর্কবার্তা দেখাবে, আর দরকার হলে Unload বোতামে মডেল RAM থেকে নামানো যাবে।",
+    "🪟 Glassmorphism + 3D লুক: sidebar, welcome, composer, modal আর মডেল কার্ডে frosted glass ও layered shadow — Deep Space, OLED, Paper সব theme-এ কাজ করে; low-RAM মোডে স্বয়ংক্রিয়ভাবে হালকা থাকে।",
+    "🔧 Theme সঠিকভাবে প্রথম paint-এই লাগে (server/Vercel ডেপ্লয়েও), dev server-এর font ঠিক করা হয়েছে। Service worker cache: tanzir-ai-v53।"
   ]
 }

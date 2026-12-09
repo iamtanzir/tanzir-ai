@@ -19,6 +19,7 @@ const appConfig = {
         { src: 'index.html', dest: 'dist', transform: (content) => content.toString().replaceAll('src="dist/app.bundle.js', 'src="app.bundle.js') },
         { src: 'styles.css', dest: 'dist' },
         { src: 'db.js', dest: 'dist' },
+        { src: 'theme-boot.js', dest: 'dist' },
         { src: 'version.json', dest: 'dist' },
         { src: 'manifest.json', dest: 'dist' },
         { src: 'models-free.json', dest: 'dist' },

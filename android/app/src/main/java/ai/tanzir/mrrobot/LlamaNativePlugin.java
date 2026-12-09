@@ -73,12 +73,43 @@ public class LlamaNativePlugin extends Plugin {
     private static final Map<String, AtomicBoolean> DOWNLOAD_CANCEL = new ConcurrentHashMap<>();
     private static final Map<String, AtomicBoolean> DOWNLOAD_PAUSE = new ConcurrentHashMap<>();
 
+    // Every model loaded through loadModel stays resident until it is
+    // unloaded or deleted; `loadedModel`/`modelHandle` name the ACTIVE one
+    // (the last loaded/used), which generate/chatTemplate default to.
+    private final Map<String, Long> loadedHandles = new ConcurrentHashMap<>();
     private volatile long modelHandle = 0L;
     private volatile String loadedModel = "";
     private volatile PluginCall activeGenerate = null;
     private final AtomicBoolean stopRequested = new AtomicBoolean(false);
 
     // ---- helpers ----------------------------------------------------------
+    private void setActive(String name) {
+        loadedModel = name == null ? "" : name;
+        Long h = loadedModel.isEmpty() ? null : loadedHandles.get(loadedModel);
+        modelHandle = h == null ? 0L : h;
+    }
+
+    private void freeHandle(Long handle) {
+        if (handle == null || handle == 0L) return;
+        try {
+            nativeStop(handle);
+            nativeFreeModel(handle);
+        } catch (Throwable ignored) {
+            // nothing sensible to do while tearing down
+        }
+    }
+
+    private void unloadOne(String name) {
+        if (name == null || name.isEmpty()) return;
+        Long h = loadedHandles.remove(name);
+        if (h != null) freeHandle(h);
+        if (name.equals(loadedModel)) {
+            String next = "";
+            for (String n : loadedHandles.keySet()) { next = n; break; }
+            setActive(next);
+        }
+    }
+
     private File modelsDir() {
         File dir = new File(getContext().getFilesDir(), "models");
         if (!dir.exists() && !dir.mkdirs()) {
@@ -119,6 +150,10 @@ public class LlamaNativePlugin extends Plugin {
         ret.put("android", Build.VERSION.RELEASE);
         ret.put("sdk", Build.VERSION.SDK_INT);
         ret.put("loadedModel", loadedModel);
+        JSArray loadedList = new JSArray();
+        for (String n : loadedHandles.keySet()) loadedList.put(n);
+        ret.put("loadedModels", loadedList);
+        ret.put("loadedCount", loadedHandles.size());
         ret.put("dir", modelsDir().getAbsolutePath());
         long modelsBytes = 0;
         File[] files = modelsDir().listFiles();
@@ -141,7 +176,8 @@ public class LlamaNativePlugin extends Plugin {
                 item.put("name", f.getName());
                 item.put("bytes", f.length());
                 item.put("modified", f.lastModified());
-                item.put("loaded", f.getName().equals(loadedModel));
+                item.put("loaded", loadedHandles.containsKey(f.getName()));
+                item.put("active", f.getName().equals(loadedModel));
                 list.put(item);
             }
         }
@@ -373,12 +409,15 @@ public class LlamaNativePlugin extends Plugin {
 
     @PluginMethod
     public void deleteModel(PluginCall call) {
-        String name = safeName(call.getString("name"));
-        if (name.equals(loadedModel)) unloadNow();
-        File file = new File(modelsDir(), name);
-        JSObject ret = new JSObject();
-        ret.put("deleted", file.exists() && file.delete());
-        call.resolve(ret);
+        final String name = safeName(call.getString("name"));
+        call.setKeepAlive(true);
+        WORKER.execute(() -> {
+            unloadOne(name);
+            File file = new File(modelsDir(), name);
+            JSObject ret = new JSObject();
+            ret.put("deleted", file.exists() && file.delete());
+            call.resolve(ret);
+        });
     }
 
     @PluginMethod
@@ -388,11 +427,13 @@ public class LlamaNativePlugin extends Plugin {
             call.reject("name is required");
             return;
         }
-        if (name.equals(loadedModel) && modelHandle != 0L) {
+        if (loadedHandles.containsKey(name)) {
+            setActive(name);
             JSObject ret = new JSObject();
             ret.put("loaded", true);
             ret.put("name", name);
             ret.put("reused", true);
+            ret.put("resident", true);
             call.resolve(ret);
             return;
         }
@@ -412,20 +453,30 @@ public class LlamaNativePlugin extends Plugin {
         call.setKeepAlive(true);
         WORKER.execute(() -> {
             try {
-                unloadNow();
+                if (loadedHandles.containsKey(name)) {
+                    setActive(name);
+                    JSObject reused = new JSObject();
+                    reused.put("loaded", true);
+                    reused.put("name", name);
+                    reused.put("reused", true);
+                    reused.put("resident", true);
+                    call.resolve(reused);
+                    return;
+                }
                 long handle = nativeLoadModel(file.getAbsolutePath(), nCtx, nThreads, nBatch);
                 if (handle == 0L) throw new IllegalStateException("llama.cpp could not load this model file");
-                modelHandle = handle;
-                loadedModel = name;
+                loadedHandles.put(name, handle);
+                setActive(name);
                 JSObject ret = new JSObject();
                 ret.put("loaded", true);
                 ret.put("name", name);
                 ret.put("nCtx", nCtx);
                 ret.put("nThreads", nThreads);
+                ret.put("resident", true);
                 ret.put("info", nativeModelInfo(handle));
                 call.resolve(ret);
             } catch (Throwable t) {
-                unloadNow();
+                // Other resident models stay loaded; only this load failed.
                 call.reject("Model load failed: " + (t.getMessage() == null ? t.toString() : t.getMessage()));
             }
         });
@@ -436,8 +487,10 @@ public class LlamaNativePlugin extends Plugin {
         final String messages = call.getString("messages", "");
         Boolean addAssistantOpt = call.getBoolean("addAssistant", true);
         final boolean addAssistant = addAssistantOpt == null || addAssistantOpt;
+        final String named = safeName(call.getString("name"));
         WORKER.execute(() -> {
-            long handle = modelHandle;
+            Long namedHandle = named.isEmpty() ? null : loadedHandles.get(named);
+            long handle = namedHandle != null ? namedHandle : modelHandle;
             if (handle == 0L) {
                 call.reject("No model loaded");
                 return;
@@ -540,28 +593,36 @@ public class LlamaNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void unloadModel(PluginCall call) {        WORKER.execute(() -> {
-            unloadNow();
-            call.resolve();
+    public void unloadModel(PluginCall call) {
+        final String name = safeName(call.getString("name"));
+        WORKER.execute(() -> {
+            if (name.isEmpty()) {
+                unloadNow();
+            } else {
+                unloadOne(name);
+            }
+            JSObject ret = new JSObject();
+            JSArray remaining = new JSArray();
+            for (String n : loadedHandles.keySet()) remaining.put(n);
+            ret.put("loadedModels", remaining);
+            ret.put("loadedModel", loadedModel);
+            call.resolve(ret);
         });
     }
 
     private void unloadNow() {
-        long handle = modelHandle;
-        modelHandle = 0L;
-        loadedModel = "";
-        if (handle != 0L) {
-            try {
-                nativeStop(handle);
-                nativeFreeModel(handle);
-            } catch (Throwable ignored) {
-                // nothing sensible to do while tearing down
-            }
+        for (String name : new java.util.ArrayList<>(loadedHandles.keySet())) {
+            unloadOne(name);
         }
+        setActive("");
     }
 
     @PluginMethod
     public void generate(final PluginCall call) {
+        final String namedModel = safeName(call.getString("name"));
+        if (!namedModel.isEmpty() && loadedHandles.containsKey(namedModel)) {
+            setActive(namedModel);
+        }
         final long handle = modelHandle;
         if (handle == 0L) {
             call.reject("No model loaded. Download and load a model first.");

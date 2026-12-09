@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#05070c" />
   <meta name="description" content="Mr.Robot by Tanzir — a multi-provider AI console with local-first privacy." />
-  <meta name="application-version" content="1.1.45" />
+  <meta name="application-version" content="1.1.46" />
   <meta name="application-name" content="Mr.Robot by Tanzir" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -30,53 +30,11 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Mr.Robot by Tanzir</title>
   <!-- Apply the saved skin before first paint (no flash of the wrong theme).
-       Mirrors Encrypted-DNS: system / dark / OLED / light + accent colour. -->
-  <script>
-    (function () {
-      try {
-        var saved = JSON.parse(localStorage.getItem("tanzirai:appearance") || "{}");
-        var root = document.documentElement;
-        var mode = saved.mode || "system";
-        var resolved = mode === "system"
-          ? (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
-          : mode;
-        if (resolved !== "light" && resolved !== "oled") resolved = "dark";
-        root.dataset.theme = resolved;
-        if (saved.reduceMotion) root.dataset.motion = "reduce";
-        if (/^#[0-9a-f]{6}$/i.test(saved.accent || "")) {
-          root.style.setProperty("--accent", saved.accent);
-          var c = saved.accent.slice(1).match(/../g).map(function (h) { return parseInt(h, 16); });
-          root.style.setProperty("--accent-rgb", c.join(", "));
-          var mixInk = function (hex, to, amt) {
-            var a = hex.slice(1).match(/../g).map(function (h) { return parseInt(h, 16); });
-            var b = to.slice(1).match(/../g).map(function (h) { return parseInt(h, 16); });
-            return "#" + a.map(function (v, i) { return Math.round(v + (b[i] - v) * amt).toString(16).padStart(2, "0"); }).join("");
-          };
-          var inkTo = resolved === "light" ? "#000000" : "#ffffff";
-          var inkAmt = resolved === "light" ? 0.42 : 0.45;
-          root.style.setProperty("--accent-ink", mixInk(saved.accent, inkTo, inkAmt));
-          root.style.setProperty("--accent-soft-ink", mixInk(saved.accent, inkTo, resolved === "light" ? 0.24 : 0.72));
-          var lin = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-          var lum = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-          root.style.setProperty("--on-accent", lum > 0.42 ? "#04121a" : "#ffffff");
-        }
-        if (/^#[0-9a-f]{6}$/i.test(saved.accent2 || "")) {
-          root.style.setProperty("--accent-2", saved.accent2);
-          var d = saved.accent2.slice(1).match(/../g).map(function (h) { return parseInt(h, 16); });
-          root.style.setProperty("--accent-2-rgb", d.join(", "));
-          var mixInk2 = function (hex, to, amt) {
-            var a = hex.slice(1).match(/../g).map(function (h) { return parseInt(h, 16); });
-            var b = to.slice(1).match(/../g).map(function (h) { return parseInt(h, 16); });
-            return "#" + a.map(function (v, i) { return Math.round(v + (b[i] - v) * amt).toString(16).padStart(2, "0"); }).join("");
-          };
-          root.style.setProperty("--accent-2-ink", mixInk2(saved.accent2, resolved === "light" ? "#000000" : "#ffffff", resolved === "light" ? 0.42 : 0.45));
-        }
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", resolved === "light" ? "#f4f7fb" : resolved === "oled" ? "#000000" : "#05070c");
-      } catch (e) {}
-    })();
-  </script>
-  <link rel="stylesheet" href="styles.css?v=1.1.45" />
+       External file, not inline: server.js/vercel.json send a strict CSP
+       (script-src 'self') that would block an inline bootstrap. Loaded
+       synchronously in <head>, so it still runs before first paint. -->
+  <script src="theme-boot.js?v=1.1.46"></script>
+  <link rel="stylesheet" href="styles.css?v=1.1.46" />
 </head>
 <body>
   <!-- Boot loader -->
@@ -138,8 +96,8 @@
         </a>
         <div id="userInfo" class="user-info"></div>
         <div class="sidebar-note"><span class="dot"></span> Local-first · keys stay in your browser</div>
-        <div class="sidebar-version">Version <span id="appVersion">1.1.45</span> <span class="channel-chip">Stable</span></div>
-        <div class="sidebar-release">Released <span id="appReleaseDate">08 Dec 2026</span></div>
+        <div class="sidebar-version">Version <span id="appVersion">1.1.46</span> <span class="channel-chip">Stable</span></div>
+        <div class="sidebar-release">Released <span id="appReleaseDate">09 Dec 2026</span></div>
         <button id="installAppBtn" class="link-btn" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
           <span>Install App</span>
@@ -487,7 +445,7 @@
         <a href="https://github.com/iamtanzir/tanzir-ai" target="_blank" rel="noopener noreferrer">Source</a>
       </div>
 
-      <div class="dev-build"><span class="channel-chip">Stable</span> v<span id="devVersion">1.1.45</span> · Released <span id="devReleaseDate">08 Dec 2026</span></div>
+      <div class="dev-build"><span class="channel-chip">Stable</span> v<span id="devVersion">1.1.46</span> · Released <span id="devReleaseDate">09 Dec 2026</span></div>
 
       <div class="legal-card" role="note">
         <div class="legal-head">
@@ -509,7 +467,7 @@
   </div>
 
   <!-- Libraries: marked + DOMPurify are bundled into app.bundle.js -->
-  <script src="db.js?v=1.1.45"></script>
-  <script src="dist/app.bundle.js?v=1.1.45"></script>
+  <script src="db.js?v=1.1.46"></script>
+  <script src="dist/app.bundle.js?v=1.1.46"></script>
 </body>
 </html>

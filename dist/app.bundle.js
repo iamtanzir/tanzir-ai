@@ -4766,9 +4766,9 @@ ${text}</tr>
 
   /* Tanzir AI — multi-provider chat (OpenAI-compatible + Anthropic) */
 
-  const APP_VERSION = "1.1.45";
+  const APP_VERSION = "1.1.46";
   const APP_CHANNEL = "Stable";
-  const APP_RELEASE_DATE = "08 Dec 2026";
+  const APP_RELEASE_DATE = "09 Dec 2026";
   const STORAGE_PREFIX = "tanzirai:";
   const SETTINGS_KEY = STORAGE_PREFIX + "settings";
   const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -7358,6 +7358,7 @@ ${text}</tr>
   let NATIVE_INFO = null;
   let NATIVE_LOAD_ERRORS = {}; // file name -> last error message
   let _nativeLoadedModel = "";
+  let _nativeLoadedModels = new Set(); // every model resident in RAM (active + inactive)
   let _nativeHubBusy = false;
   let _nativeDownloadName = "";
 
@@ -7522,6 +7523,35 @@ ${text}</tr>
     if (bar) bar.style.display = visible ? "" : "none";
     if (label) label.style.display = visible ? "" : "none";
   }
+  function syncNativeLoaded(info, models) {
+    const fromInfo = info && Array.isArray(info.loadedModels) ? info.loadedModels.filter(Boolean) : null;
+    const fromList = Array.isArray(models) ? models.filter((m) => m && m.loaded && m.name).map((m) => m.name) : null;
+    const list = fromInfo && fromInfo.length ? fromInfo : fromList;
+    if (list) _nativeLoadedModels = new Set(list);
+    let explicit = false;
+    if (info && typeof info.loadedModel === "string") { _nativeLoadedModel = info.loadedModel; explicit = true; }
+    if (_nativeLoadedModel) _nativeLoadedModels.add(_nativeLoadedModel);
+    else if (!explicit && _nativeLoadedModels.size) _nativeLoadedModel = [..._nativeLoadedModels][0];
+  }
+  function nativeRamFor(file) {
+    const meta = nativeCatalogFor(file);
+    if (meta && Number(meta.ramMb) > 0) return Number(meta.ramMb);
+    const d = NATIVE_MODELS[file];
+    return d ? Math.round(((Number(d.bytes) || 0) / 1048576) * 1.1) + 256 : 0;
+  }
+  // Loading a second model keeps the first resident — but two big models can
+  // exceed free RAM and get the app killed. Warn honestly past ~85% of free
+  // RAM; smaller combos (the common case) load silently side by side.
+  function confirmMultiLoad(file) {
+    if (_nativeLoadedModels.has(file)) return true;
+    const avail = Number(NATIVE_INFO && NATIVE_INFO.availMemMb) || 0;
+    if (!avail || !_nativeLoadedModels.size) return true;
+    let used = 0;
+    _nativeLoadedModels.forEach((f) => { used += nativeRamFor(f); });
+    const total = used + nativeRamFor(file);
+    if (total <= avail * 0.85) return true;
+    return confirm("আরেকটি মডেল RAM-এ যোগ করলে মোট প্রায় " + fmtNum(total) + " MB লাগবে, এখন ফ্রি আছে প্রায় " + fmtNum(avail) + " MB।\n\nএতে ফোন স্লো হতে পারে বা অ্যাপ বন্ধ হয়ে যেতে পারে।\n\nতবুও দুটো মডেল একসাথে লোড করব?");
+  }
   async function refreshNativeModels() {
     const plugin = nativeLlamaPlugin();
     if (!plugin) return;
@@ -7533,6 +7563,7 @@ ${text}</tr>
       const next = {};
       models.forEach((m) => { if (m && m.name) next[m.name] = { bytes: m.bytes || 0, modified: m.modified || 0 }; });
       NATIVE_MODELS = next;
+      syncNativeLoaded(info, models);
       try { localStorage.setItem(NATIVE_MODELS_KEY, JSON.stringify(NATIVE_MODELS)); } catch (e) {}
       // Paused/interrupted model downloads (.part files) survive restarts:
       // pick them up so their cards offer Resume instead of a fresh Download.
@@ -7595,7 +7626,8 @@ ${text}</tr>
       const cores = Number(info.cores) || 0;
       const hf = NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG.length + " HF models" : (_hfCatalogLoading ? "loading HF models…" : "HF list unavailable");
       status.textContent = "Engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + " · " + hf +
-        (info.loadedModel ? " · loaded: " + nativeFileLabel(info.loadedModel) : "");
+        (info.loadedModel ? " · loaded: " + nativeFileLabel(info.loadedModel) : "") +
+        (Array.isArray(info.loadedModels) && info.loadedModels.length > 1 ? " (+" + (info.loadedModels.length - 1) + " in RAM)" : "");
     }
     updateNativeStorage();
     const query = String(($("#nativeSearch") && $("#nativeSearch").value) || "").trim().toLowerCase();
@@ -7619,6 +7651,7 @@ ${text}</tr>
       const file = meta.file;
       const downloaded = !!NATIVE_MODELS[file];
       const loaded = _nativeLoadedModel === file;
+      const resident = loaded || _nativeLoadedModels.has(file);
       const downloading = _nativeDownloadName === file;
       const partial = !downloaded ? (Number(NATIVE_PARTIALS[file]) || 0) : 0;
       const paused = !downloading && partial > 0;
@@ -7634,6 +7667,7 @@ ${text}</tr>
         meta.quant ? '<span class="model-chip">' + escapeHtml(meta.quant) + '</span>' : "",
         '<span class="model-chip">' + nativeSizeChip(meta.bytes) + '</span>',
         downloaded ? '<span class="model-chip hot">Downloaded</span>' : "",
+        resident && !loaded ? '<span class="model-chip ok">In RAM</span>' : "",
         paused ? '<span class="model-chip hot">Paused · ' + escapeHtml(fmtBytes(partial)) + '</span>' : "",
         tooBig ? '<span class="model-chip hot">RAM কম হতে পারে</span>' : "",
       ].filter(Boolean).join("");
@@ -7645,6 +7679,7 @@ ${text}</tr>
             '<button class="model-btn cancel" data-native-discard="' + escapeHtml(file) + '">Discard</button>'
           : '<button class="model-btn ' + (downloaded ? "" : "primary") + '" data-native-download="' + escapeHtml(file) + '">' + (downloaded ? "Re-download" : "Download") + '</button>' +
             (downloaded ? '<button class="model-btn primary" data-native-use="' + escapeHtml(file) + '">' + (loaded ? "Loaded ✓" : "Use") + '</button>' : "") +
+            (resident && !loaded ? '<button class="model-btn" data-native-unload="' + escapeHtml(file) + '">Unload</button>' : "") +
             (downloaded ? '<button class="model-btn cancel" data-native-delete="' + escapeHtml(file) + '">Delete</button>' : ""));
       row.innerHTML =
         '<div class="model-card-top">' +
@@ -7701,6 +7736,9 @@ ${text}</tr>
     });
     box.querySelectorAll("[data-native-use]").forEach((btn) => {
       btn.addEventListener("click", () => useNativeModel(btn.dataset.nativeUse));
+    });
+    box.querySelectorAll("[data-native-unload]").forEach((btn) => {
+      btn.addEventListener("click", () => unloadNativeModel(btn.dataset.nativeUnload));
     });
     box.querySelectorAll("[data-native-delete]").forEach((btn) => {
       btn.addEventListener("click", () => deleteNativeModel(btn.dataset.nativeDelete));
@@ -7816,15 +7854,31 @@ ${text}</tr>
       if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
     }
   }
+  async function unloadNativeModel(file) {
+    const plugin = nativeLlamaPlugin();
+    if (!plugin || typeof plugin.unloadModel !== "function") return;
+    try {
+      await plugin.unloadModel({ name: file });
+      _nativeLoadedModels.delete(file);
+      if (_nativeLoadedModel === file) _nativeLoadedModel = "";
+      nativeProgress(0, "✓ " + nativeModelLabel(file) + " RAM থেকে নামানো হয়েছে (ফাইল রয়ে গেছে)।");
+    } catch (e) {
+      nativeProgress(0, "Unload ব্যর্থ: " + ((e && e.message) || e));
+    }
+    await refreshNativeModels();
+  }
   async function useNativeModel(file) {
     const plugin = nativeLlamaPlugin();
     if (!plugin) return;
+    if (!confirmMultiLoad(file)) return;
     nativeProgress(0.05, "মডেল মেমরিতে লোড হচ্ছে… প্রথমবার ৫–৩০ সেকেন্ড লাগতে পারে।");
     try {
       await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
       _nativeLoadedModel = file;
+      _nativeLoadedModels.add(file);
       delete NATIVE_LOAD_ERRORS[file];
       NATIVE_INFO = await plugin.info().catch(() => NATIVE_INFO);
+      syncNativeLoaded(NATIVE_INFO);
       state.provider = "native";
       state.model = file;
       localStorage.setItem(PROVIDER_KEY, "native");
@@ -7846,6 +7900,7 @@ ${text}</tr>
     try {
       await plugin.deleteModel({ name: file });
       if (_nativeLoadedModel === file) _nativeLoadedModel = "";
+      _nativeLoadedModels.delete(file);
       await refreshNativeModels();
       nativeProgress(0, "✓ মডেল মুছে ফেলা হয়েছে।");
     } catch (e) {
@@ -7858,13 +7913,13 @@ ${text}</tr>
     // trained with, so ChatML-only assumptions no longer produce gibberish for
     // Gemma, MiniCPM, Nemotron and other families.
     const plugin = nativeLlamaPlugin();
-    if (plugin && typeof plugin.chatTemplate === "function" && _nativeLoadedModel === file) {
+    if (plugin && typeof plugin.chatTemplate === "function" && (_nativeLoadedModel === file || _nativeLoadedModels.has(file))) {
       try {
         const encoded = messages.map((m) => {
           const role = m.role === "assistant" ? "assistant" : (m.role === "system" ? "system" : "user");
           return role + "\x1f" + text(m);
         }).join("\x1e");
-        const res = await plugin.chatTemplate({ messages: encoded, addAssistant: true });
+        const res = await plugin.chatTemplate({ messages: encoded, addAssistant: true, name: file });
         if (res && res.prompt) return res.prompt;
       } catch (e) {
         // No usable template metadata: fall back to the built-in formats below.
@@ -7950,6 +8005,7 @@ ${text}</tr>
     try {
       await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
       _nativeLoadedModel = file;
+      _nativeLoadedModels.add(file);
       delete NATIVE_LOAD_ERRORS[file];
     } catch (e) {
       const msg = String((e && e.message) || e);
@@ -8040,6 +8096,7 @@ ${text}</tr>
       lastTokenAt = Date.now();
       const res = await plugin.generate({
         prompt,
+        name: file,
         maxTokens: maxOut,
         // Tiny on-device models ramble into transliteration at high temperature;
         // cap it so answers stay direct (the setting still applies below this).
