@@ -81,6 +81,12 @@ platform's own runner — never one web wrapper pretending to be several:
   names above and verifies signatures when certificates are configured.
 - `scripts/package-release.mjs` writes `SHA256SUMS.txt`, the clean source
   archive (`git archive HEAD`) and the all-platform bundle.
+- Apple signing is opt-in via fastlane `match` (`fastlane/Fastfile`, secrets
+  `APPLE_TEAM_ID` + `MATCH_GIT_URL` + `MATCH_PASSWORD`, setup in
+  `docs/SIGNING.md`): CI installs certificates read-only from the private
+  certs repo and signs macOS/iOS. Without those secrets builds stay unsigned.
+  Never apply empty `APPLE_*` variables — Tauri treats empty as configured
+  and fails codesign import; unset them (see release-all.yml).
 - Published release assets are the source of truth for downloads. Never add
   a separate hosted mirror of a binary that the release already carries.
 - After a signed local Android build, refresh **both** copies together:

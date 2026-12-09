@@ -1,0 +1,66 @@
+# frozen_string_literal: true
+
+# Code signing with fastlane match — https://codesigning.guide/
+#
+# Certificates and provisioning profiles are generated once and stored
+# encrypted in a separate private git repository ("keep your keys in-sync
+# with git"). CI installs them read-only; no manually exported .p12 files.
+#
+# Environment (GitHub secrets in CI, shell variables locally):
+#   APPLE_TEAM_ID   10-character Apple Developer Team ID
+#   MATCH_GIT_URL   private git repo holding the encrypted certificates
+#   MATCH_PASSWORD  password match uses to encrypt/decrypt that repo
+#
+# First-time setup runs LOCALLY once (needs your Apple ID login):
+#   export APPLE_TEAM_ID=XXXXXXXXXX
+#   export MATCH_GIT_URL=git@github.com:<you>/<certs-repo>.git
+#   export MATCH_PASSWORD=<choose a long password, save it as a CI secret>
+#   fastlane macos certs   # creates the Developer ID certificate, commits it
+#   fastlane ios certs     # creates the App Store certificate + profile
+# In CI every lane runs readonly (fastlane's `ci?` check), so a missing
+# certificate fails loudly instead of being created on a runner.
+
+MACOS_ID = "ai.tanzir.mrrobot.desktop"
+IOS_ID = "ai.tanzir.mrrobot"
+
+def match_common(type, identifiers)
+  match(
+    type: type,
+    readonly: ci?,
+    team_id: ENV["APPLE_TEAM_ID"],
+    app_identifier: identifiers,
+    storage_mode: "git",
+    git_url: ENV["MATCH_GIT_URL"],
+    git_branch: "main"
+  )
+end
+
+platform :macos do
+  desc "Install the Developer ID certificate from the match repo (Tauri then signs and notarizes with it)"
+  lane :certs do
+    match_common("developer_id", [MACOS_ID])
+  end
+end
+
+platform :ios do
+  desc "Install the App Store certificate and provisioning profile from the match repo"
+  lane :certs do
+    match_common("appstore", [IOS_ID])
+  end
+
+  desc "Sign and export MrRobot-iOS.ipa with gym (used by release-all.yml when match secrets are set)"
+  lane :build do
+    certs
+    build_app(
+      project: "ios/App/App.xcodeproj",
+      scheme: "App",
+      configuration: "Release",
+      output_directory: "out",
+      output_name: "MrRobot-iOS.ipa",
+      export_method: "app-store",
+      provisioning_profiles: {
+        IOS_ID => ENV["sigh_#{IOS_ID}_appstore_profile-name"]
+      }
+    )
+  end
+end

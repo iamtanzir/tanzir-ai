@@ -134,9 +134,12 @@ jobs:
           if-no-files-found: error
 
   ios:
-    name: iOS unsigned IPA
+    name: iOS IPA (signed with fastlane match when secrets are set)
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      # Same match repo as the macOS desktop builds — see docs/SIGNING.md.
+      HAS_MATCH: ${{ secrets.APPLE_TEAM_ID != '' && secrets.MATCH_GIT_URL != '' && secrets.MATCH_PASSWORD != '' }}
     steps:
       # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
@@ -155,7 +158,28 @@ jobs:
           cp -R node_modules/@capacitor/ios ios/App/CapApp-SPM/capacitor-swift-pm
           sed -i '' 's|.package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "9.1.0")|.package(path: "capacitor-swift-pm")|' ios/App/CapApp-SPM/Package.swift
           sed -i '' 's|.iOS(.v15)|.iOS(.v16)|' ios/App/CapApp-SPM/Package.swift
-      - name: Archive and package the IPA
+      - name: Set up Ruby for fastlane match
+        if: env.HAS_MATCH == 'true'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Archive, sign and export the IPA (fastlane match + gym)
+        if: env.HAS_MATCH == 'true'
+        shell: bash
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: |
+          gem install fastlane -N --no-document
+          fastlane ios build
+          test -s out/MrRobot-iOS.ipa
+          ARCHIVE="$(find . -maxdepth 4 -name '*.xcarchive' -type d | head -n 1)"
+          test -n "$ARCHIVE"
+          ditto -c -k --keepParent "$ARCHIVE" out/MrRobot-iOS.xcarchive.zip
+          ls -la out
+      - name: Archive and package the unsigned IPA
+        if: env.HAS_MATCH != 'true'
         run: |
           cd ios/App
           xcodebuild \
@@ -213,6 +237,10 @@ jobs:
       APPIMAGE_EXTRACT_AND_RUN: "1"
       WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
       WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      # fastlane match signing (preferred): certificates live encrypted in a
+      # private git repo and are installed read-only — see docs/SIGNING.md.
+      # When these secrets are absent every Apple build stays unsigned.
+      HAS_MATCH: ${{ secrets.APPLE_TEAM_ID != '' && secrets.MATCH_GIT_URL != '' && secrets.MATCH_PASSWORD != '' }}
     steps:
       # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
@@ -251,6 +279,25 @@ jobs:
           $json.bundle.windows | Add-Member -NotePropertyName timestampUrl -NotePropertyValue 'http://timestamp.digicert.com' -Force
           $json | ConvertTo-Json -Depth 20 | Set-Content $conf -Encoding utf8
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+      - name: Set up Ruby for fastlane match
+        if: runner.os == 'macOS' && env.HAS_MATCH == 'true'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Install the Developer ID certificate with fastlane match
+        if: runner.os == 'macOS' && env.HAS_MATCH == 'true'
+        shell: bash
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+        run: |
+          gem install fastlane -N --no-document
+          fastlane macos certs
+          IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/.*"\([^"]*Developer ID Application[^"]*\)".*/\1/p' | head -n 1)"
+          test -n "$IDENTITY"
+          echo "MATCH_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "match signing identity: $IDENTITY"
       - name: Build the Tauri app
         shell: bash
         env:
@@ -268,6 +315,12 @@ jobs:
           for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             [ -n "${!v:-}" ] || unset "$v"
           done
+          # fastlane match already installed the certificate in the keychain:
+          # sign with that identity and never import a .p12 on top of it.
+          if [ -n "${MATCH_SIGNING_IDENTITY:-}" ]; then
+            export APPLE_SIGNING_IDENTITY="$MATCH_SIGNING_IDENTITY"
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+          fi
           cd desktop/src-tauri
           npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Assemble this platform's packages
@@ -321,9 +374,9 @@ jobs:
       - name: Write release notes
         env:
           WINDOWS_SIGNED: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
-          MACOS_SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
-          MACOS_NOTARIZED: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
-          IOS_SIGNED: ${{ secrets.IOS_CERTIFICATE != '' && secrets.IOS_PROVISIONING_PROFILE != '' }}
+          MACOS_SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' || (secrets.MATCH_GIT_URL != '' && secrets.APPLE_TEAM_ID != '') }}
+          MACOS_NOTARIZED: ${{ (secrets.APPLE_CERTIFICATE != '' || secrets.MATCH_GIT_URL != '') && secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+          IOS_SIGNED: ${{ (secrets.IOS_CERTIFICATE != '' && secrets.IOS_PROVISIONING_PROFILE != '') || (secrets.MATCH_GIT_URL != '' && secrets.APPLE_TEAM_ID != '') }}
         run: node scripts/release-notes.mjs uploads/START-HERE.md
       - name: Checksums and all-platform bundle
         run: |

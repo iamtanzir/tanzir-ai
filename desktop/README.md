@@ -61,10 +61,14 @@ archive and fails if a package is empty, corrupt or built from another version.
 - **Windows:** `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD`.
   The workflow imports it, signs the installer and portable EXE, then checks
   the signature with `Get-AuthenticodeSignature`.
-- **macOS:** `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
-  `APPLE_SIGNING_IDENTITY`, and for notarization `APPLE_ID`, `APPLE_PASSWORD`,
-  `APPLE_TEAM_ID`. Unsigned builds still produce a working DMG that opens with
-  right-click → Open.
+- **macOS / iOS (preferred):** fastlane `match` — set `APPLE_TEAM_ID`,
+  `MATCH_GIT_URL`, `MATCH_PASSWORD` (certificates repo) and CI installs the
+  Developer ID / App Store certificates read-only. Setup guide:
+  [`docs/SIGNING.md`](../docs/SIGNING.md). For notarization also set
+  `APPLE_ID` + `APPLE_PASSWORD` (app-specific password).
+- **macOS (legacy manual):** `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+  `APPLE_SIGNING_IDENTITY`. Unsigned builds still produce a working DMG that
+  opens with right-click → Open when no signing secrets are set.
 
 ## What works on desktop
 
