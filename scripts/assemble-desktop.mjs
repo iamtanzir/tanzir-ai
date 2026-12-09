@@ -81,9 +81,37 @@ switch (TARGET) {
     const label = arch === "arm64" ? "AppleSilicon" : "Intel";
     const dmg = must(path.join(RELEASE, "bundle", "dmg"), /\.dmg$/i);
     copy(dmg, `MrRobot-macOS-${arch}.dmg`);
-    const appDir = must(path.join(RELEASE, "bundle", "macos"), /\.app$/);
-    if (!fs.existsSync(path.join(appDir, "Contents", "MacOS", "mrrobot-desktop"))) {
-      throw new Error("macOS bundle has no native binary");
+    // With only the dmg bundle requested, Tauri deletes the .app it created
+    // while packaging (run 48275982131). Requesting the app bundle too keeps
+    // it; if it is still missing, extract the .app back out of the DMG.
+    const macosBundleDir = path.join(RELEASE, "bundle", "macos");
+    let appDir = fs.existsSync(macosBundleDir)
+      ? fs.readdirSync(macosBundleDir).find((f) => f.endsWith(".app"))
+      : null;
+    let extractedRoot = null;
+    if (appDir) {
+      appDir = path.join(macosBundleDir, appDir);
+    } else {
+      extractedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mrrobot-app-"));
+      let mount = null;
+      try {
+        const plist = execFileSync("hdiutil", ["attach", "-nobrowse", "-readonly", "-plist", path.join(OUT, `MrRobot-macOS-${arch}.dmg`)]).toString();
+        const hit = plist.match(/<key>mount-point<\/key>\s*<string>([^<]+)<\/string>/);
+        if (!hit) throw new Error("could not find the DMG mount point");
+        mount = hit[1];
+        const appName = fs.readdirSync(mount).find((f) => f.endsWith(".app"));
+        if (!appName) throw new Error("DMG contains no .app");
+        appDir = path.join(extractedRoot, appName);
+        execFileSync("ditto", [path.join(mount, appName), appDir]);
+      } finally {
+        if (mount) {
+          try { execFileSync("hdiutil", ["detach", mount, "-force"]); } catch { /* already detached */ }
+        }
+      }
+    }
+    const macosExeDir = path.join(appDir, "Contents", "MacOS");
+    if (!fs.existsSync(macosExeDir) || !fs.readdirSync(macosExeDir).length) {
+      throw new Error("macOS bundle has no binary in Contents/MacOS");
     }
     const out = path.join(OUT, `MrRobot-macOS-${label}.zip`);
     if (fs.existsSync(out)) fs.rmSync(out);
@@ -95,6 +123,7 @@ switch (TARGET) {
     } else {
       console.log("  codesign: unsigned build (no APPLE_CERTIFICATE)");
     }
+    if (extractedRoot) fs.rmSync(extractedRoot, { recursive: true, force: true });
     break;
   }
   case "x86_64-unknown-linux-gnu": {
