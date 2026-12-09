@@ -369,14 +369,20 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
         tokens.erase(tokens.begin(), tokens.begin() + ((int) tokens.size() - room));
     }
 
-    for (size_t i = 0; i < tokens.size(); i += (size_t) e->n_batch) {
+    // Feed the prompt in <=128-token chunks (not the full batch): each chunk
+    // then reports progress, so a cold 4-5 GB model whose first full-batch
+    // prefill takes over a minute still shows movement instead of looking
+    // frozen (and tripping the JS stall watchdog).
+    const size_t prefill_step = e->n_batch < 128 ? (size_t) e->n_batch : 128;
+    for (size_t i = 0; i < tokens.size(); i += prefill_step) {
         if (e->stop.load()) break;
         int n = (int) (tokens.size() - i);
-        if (n > e->n_batch) n = e->n_batch;
+        if (n > (int) prefill_step) n = (int) prefill_step;
         if (!decode_chunk(e, tokens.data() + i, n)) {
             LOG_E("prompt decode failed at %zu", i);
             return env->NewStringUTF(out.c_str());
         }
+        LOG_I("prefill %zu/%zu tokens", i + n, tokens.size());
         // Report progress often enough that the UI never looks frozen, but not
         // so often that the JNI call itself slows the prefill down.
         call_progress(env, progress, (int) (i + n), (int) tokens.size());

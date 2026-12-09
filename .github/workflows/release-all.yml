@@ -53,7 +53,7 @@ jobs:
       - name: Package web bundle and clean source
         run: |
           mkdir -p out
-          zip -qry out/MrRobot-Web.zip index.html styles.css db.js manifest.json sw.js privacy.html dist
+          zip -qry out/MrRobot-Web.zip index.html styles.css db.js theme-boot.js manifest.json sw.js privacy.html dist
           node scripts/package-release.mjs source out/MrRobot-Source.zip
       - uses: actions/upload-artifact@v4
         with:

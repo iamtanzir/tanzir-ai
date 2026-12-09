@@ -7875,7 +7875,7 @@ ${text}</tr>
     try {
       await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
       _nativeLoadedModel = file;
-      _nativeLoadedModels.add(file);
+      _nativeLoadedModels.delete(file); _nativeLoadedModels.add(file);
       delete NATIVE_LOAD_ERRORS[file];
       NATIVE_INFO = await plugin.info().catch(() => NATIVE_INFO);
       syncNativeLoaded(NATIVE_INFO);
@@ -8002,10 +8002,29 @@ ${text}</tr>
     const plugin = nativeLlamaPlugin();
     if (!plugin) throw new Error("এই ডিভাইসে native AI ইঞ্জিন নেই।");
     if (_nativeLoadedModel === file) return;
+    // Chat-path RAM guard: if keeping every resident model plus this one would
+    // exceed free RAM, evict inactive models (least recently used first)
+    // instead of loading into certain OOM/thrash.
+    try {
+      const fresh = await plugin.info().catch(() => null);
+      if (fresh) { NATIVE_INFO = fresh; syncNativeLoaded(fresh); }
+      const avail = Number(NATIVE_INFO && NATIVE_INFO.availMemMb) || 0;
+      if (avail > 0 && _nativeLoadedModels.size) {
+        let total = nativeRamFor(file);
+        _nativeLoadedModels.forEach((f) => { total += nativeRamFor(f); });
+        for (const f of [..._nativeLoadedModels]) {
+          if (total <= avail * 0.85) break;
+          if (f === file || f === _nativeLoadedModel) continue;
+          try { await plugin.unloadModel({ name: f }); } catch (e) {}
+          _nativeLoadedModels.delete(f);
+          total -= nativeRamFor(f);
+        }
+      }
+    } catch (e) {}
     try {
       await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
       _nativeLoadedModel = file;
-      _nativeLoadedModels.add(file);
+      _nativeLoadedModels.delete(file); _nativeLoadedModels.add(file);
       delete NATIVE_LOAD_ERRORS[file];
     } catch (e) {
       const msg = String((e && e.message) || e);
@@ -8042,10 +8061,17 @@ ${text}</tr>
     let listener = null;
     let progressListener = null;
     let lastTokenAt = Date.now();
+    let lastActivityAt = Date.now();
+    let everProgressed = false;
     let stalled = false;
-    // A model that never emits a token must not hang the chat for hours.
+    // A model that never emits a token must not hang the chat for hours — but a
+    // cold 4-5 GB model can legitimately spend minutes paging in weights and
+    // prefilling on first use. Give that first-token wait a bigger budget for
+    // large models; once prefill progress flows, the normal 90 s applies.
+    const modelBytes = Number((NATIVE_MODELS[file] || {}).bytes) || 0;
     const watchdog = setInterval(() => {
-      if (Date.now() - lastTokenAt < 90000) return;
+      const budget = (!everProgressed && modelBytes > 2000000000) ? 240000 : 90000;
+      if (Date.now() - Math.max(lastTokenAt, lastActivityAt) < budget) return;
       stalled = true;
       stopRequested = true;
       try { plugin.stopGeneration(); } catch (e) {}
@@ -8070,6 +8096,8 @@ ${text}</tr>
       try {
         progressListener = await plugin.addListener("progress", (ev) => {
           lastTokenAt = Date.now();
+          lastActivityAt = Date.now();
+          everProgressed = true;
           const label = $("#typingLabel");
           if (!label || !ev) return;
           const pct = ev.total > 0 ? Math.round((ev.done / ev.total) * 100) : 0;
@@ -8079,6 +8107,7 @@ ${text}</tr>
       listener = await plugin.addListener("token", (ev) => {
         if (!ev || !ev.text) return;
         lastTokenAt = Date.now();
+        lastActivityAt = Date.now();
         const label = $("#typingLabel");
         if (label) label.textContent = "Generating response";
         buffer += ev.text;
@@ -8092,8 +8121,9 @@ ${text}</tr>
         }
       });
       // Reset the stall clock here: loading a model can take a minute on a slow
-      // phone and must not eat the 90-second first-token budget.
+      // phone and must not eat the first-token budget.
       lastTokenAt = Date.now();
+      lastActivityAt = Date.now();
       const res = await plugin.generate({
         prompt,
         name: file,
@@ -8129,7 +8159,7 @@ ${text}</tr>
       if (listener && listener.remove) { try { await listener.remove(); } catch (e) {} }
       if (progressListener && progressListener.remove) { try { await progressListener.remove(); } catch (e) {} }
       if (stopRequested) { try { await plugin.stopGeneration(); } catch (e) {} }
-      if (stalled && onChunk) onChunk("\n\n_⏱ মডেল ৯০ সেকেন্ড ধরে সাড়া দেয়নি — থামানো হয়েছে। ছোট মডেল বা কম RAM-এর মডেল চেষ্টা করুন।_");
+      if (stalled && onChunk) onChunk("\n\n_⏱ মডেল দীর্ঘক্ষণ সাড়া দেয়নি — থামানো হয়েছে। বড় মডেলে প্রথম উত্তর আসতে কয়েক মিনিট লাগতে পারে; আবার পাঠিয়ে দেখুন বা ছোট মডেল (Qwen2.5 0.5B/1.5B) ব্যবহার করুন।_");
     }
   }
   async function nativeSelfTest() {
