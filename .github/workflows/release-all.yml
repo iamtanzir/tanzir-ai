@@ -252,7 +252,7 @@ jobs:
           $json | ConvertTo-Json -Depth 20 | Set-Content $conf -Encoding utf8
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
       - name: Build the Tauri app
-        working-directory: desktop/src-tauri
+        shell: bash
         env:
           APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
@@ -260,7 +260,16 @@ jobs:
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
-        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: |
+          # An empty APPLE_* variable still makes Tauri attempt codesign
+          # import and fail ("failed to import the signing certificate as a
+          # PKCS#12 file") — run 48273839351 proved it on both macOS jobs.
+          # Unset every empty one so an unsigned build stays unsigned.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v:-}" ] || unset "$v"
+          done
+          cd desktop/src-tauri
+          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Assemble this platform's packages
         shell: bash
         run: node scripts/assemble-desktop.mjs "${{ matrix.target }}"
