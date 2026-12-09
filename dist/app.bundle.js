@@ -8777,13 +8777,19 @@ ${text}</tr>
     if (skillsSearchEl) skillsSearchEl.addEventListener("input", () => renderSkillsMarket());
     $("#installAppBtn").addEventListener("click", installApp);
     $("#dismissUpdateBtn").addEventListener("click", () => {
-      nativeUpdate.cancelled = true;
-      // Stop an in-flight APK download; the partial file is kept for a resume.
+      const version = (($("#updateVersion")?.textContent || "").replace(/^v/, "")) || updateDismissedVersion;
       if (isNativeApp() && nativeUpdate.busy) {
+        // × while downloading = cancel the download (partial file kept, so
+        // Resume can continue later). Do NOT persist dismissal here: the next
+        // update check re-offers the toast with Resume instead of hiding all.
+        nativeUpdate.cancelled = true;
         const plugin = nativeInstallerPlugin();
         if (plugin && plugin.cancelDownload) { try { plugin.cancelDownload({ fileName: NATIVE_APK_FILE }); } catch (e) {} }
+        hideUpdateToast();
+        return;
       }
-      updateDismissedVersion = (($("#updateVersion")?.textContent || "").replace(/^v/, "")) || updateDismissedVersion;
+      nativeUpdate.cancelled = true;
+      updateDismissedVersion = version;
       try { if (updateDismissedVersion) localStorage.setItem(UPDATE_DISMISS_KEY, updateDismissedVersion); } catch (e) {}
       hideUpdateToast();
     });
@@ -10040,6 +10046,8 @@ ${text}</tr>
         ? (updateChannel === "play" ? "Google Play-এ Update করুন" : (nativeUpdate.apkReady ? "Install now" : (nativeUpdate.paused ? "Resume download" : "Download & install update")))
         : "এখনই Reload করুন";
     }
+    const progressBox = $("#updateProgress");
+    if (progressBox && !nativeUpdate.busy && !nativeUpdate.apkReady && !nativeUpdate.paused) progressBox.hidden = true;
     if (native && updateChannel !== "play") refreshNativeUpdateState(version);
     const label = $("#updateVersion");
     if (label) label.textContent = "v" + version;
@@ -10071,6 +10079,21 @@ ${text}</tr>
     // itself is exactly what users complained about.
   }
 
+  function paintUpdateProgress(received, total, label) {
+    const box = $("#updateProgress");
+    if (!box) return;
+    const fill = $("#updateProgressFill");
+    const text = $("#updateProgressText");
+    const pct = $("#updateProgressPct");
+    const got = Number(received) || 0;
+    const all = Number(total) || 0;
+    const percent = all > 0 ? Math.min(100, Math.round((got / all) * 100)) : null;
+    box.hidden = false;
+    if (fill) fill.style.width = (percent != null ? percent : 0) + "%";
+    if (text) text.textContent = (label || "ডাউনলোড হচ্ছে…") + " · " + fmtBytes(got) + (all > 0 ? " / " + fmtBytes(all) : "");
+    if (pct) pct.textContent = percent != null ? percent + "%" : "";
+  }
+
   // A paused/interrupted download keeps its partial file (Range resume). On
   // toast show, reflect that state: "Install now" if complete, "Resume
   // download" if half-downloaded, so the user never restarts from zero.
@@ -10083,9 +10106,11 @@ ${text}</tr>
       const btn = $("#reloadUpdateBtn");
       if (state.complete) {
         nativeUpdate.apkReady = true;
+        paintUpdateProgress(state.bytes || state.received || 0, state.total || state.bytes || 0, "ডাউনলোড সম্পন্ন");
         if (btn && !btn.disabled) btn.textContent = "Install now";
       } else if (state.partial) {
         nativeUpdate.paused = true;
+        paintUpdateProgress(state.received || 0, state.total || 0, "⏸ Pause হয়েছে");
         if (btn && !btn.disabled) btn.textContent = "Resume download";
       }
     } catch (e) {}
@@ -10172,41 +10197,66 @@ ${text}</tr>
     }
     nativeUpdate.busy = true;
     nativeUpdate.paused = false;
+    nativeUpdate.cancelled = false;
     const summaryEl = $("#updateSummary");
+    let lastTotal = 0;
+    let lastReceived = 0;
+    const paint = (received, total, label) => {
+      lastReceived = Number(received) || 0;
+      if (Number(total) > 0) lastTotal = Number(total);
+      paintUpdateProgress(lastReceived, lastTotal, label);
+      const pct = lastTotal > 0 ? Math.round((lastReceived / lastTotal) * 100) : null;
+      if (summaryEl) summaryEl.textContent = pct != null
+        ? "ডাউনলোড হচ্ছে… " + pct + "% (" + fmtBytes(lastReceived) + " / " + fmtBytes(lastTotal) + ") — Pause করতে এই বাটন আবার চাপুন, × চাপলে বাতিল হবে।"
+        : "ডাউনলোড হচ্ছে… " + fmtBytes(lastReceived) + " — Pause করতে এই বাটন আবার চাপুন, × চাপলে বাতিল হবে।";
+    };
+    paint(0, 0);
     // Single-button state machine: this button IS Download → Pause → Resume.
     if (btn) { btn.disabled = false; btn.textContent = "⏸ Pause"; }
     let handle = null;
+    let pollTimer = null;
     try {
       handle = await plugin.addListener("progress", (p) => {
-        if (nativeUpdate.cancelled) return;
-        const pct = p && p.total ? Math.round((p.received / p.total) * 100) : null;
-        if (summaryEl) summaryEl.textContent = pct != null
-          ? "ডাউনলোড হচ্ছে… " + pct + "% — Pause করতে এই বাটন আবার চাপুন।"
-          : "ডাউনলোড হচ্ছে… — Pause করতে এই বাটন আবার চাপুন।";
+        if (nativeUpdate.cancelled || !p) return;
+        paint(Number(p.received) || 0, Number(p.total) || 0);
       });
     } catch (e) {}
+    // Belt and braces: some WebViews drop plugin events — poll the .part size
+    // so the bar always moves while downloading.
+    pollTimer = setInterval(async () => {
+      if (!nativeUpdate.busy || nativeUpdate.cancelled) return;
+      try {
+        const st = await plugin.downloadState({ fileName: NATIVE_APK_FILE });
+        paint(Number(st && st.received) || 0, Number(st && st.total) || 0);
+      } catch (e) {}
+    }, 600);
     try {
       const downloadResult = await plugin.download({ url: NATIVE_APK_URL, fileName: NATIVE_APK_FILE });
       if (downloadResult && downloadResult.paused) {
         // Paused by the user: keep the partial file; tapping the same button
         // ("Resume download") continues from exactly this byte (HTTP Range).
         nativeUpdate.paused = true;
+        paint(Number(downloadResult.received) || 0, Number(downloadResult.total) || 0, "⏸ Pause হয়েছে");
         if (btn) { btn.disabled = false; btn.textContent = "▶ Resume download"; }
-        if (summaryEl) {
-          const received = Number(downloadResult.received) || 0;
-          summaryEl.textContent = "⏸ Pause হয়েছে" + (received ? " (" + fmtBytes(received) + " ডাউনলোড হয়েছে)" : "") + " — Resume চাপলে এখান থেকেই শুরু হবে।";
-        }
+        if (summaryEl) summaryEl.textContent = "⏸ Pause হয়েছে" + (lastReceived ? " (" + fmtBytes(lastReceived) + " ডাউনলোড হয়েছে)" : "") + " — Resume চাপলে এখান থেকে শুরু হবে। × চাপলে বাতিল হবে।";
         return;
       }
       nativeUpdate.apkReady = true;
+      paintUpdateProgress(Number(downloadResult && downloadResult.bytes) || lastReceived, lastTotal, "ডাউনলোড সম্পন্ন");
       if (btn) { btn.disabled = false; btn.textContent = "Install now"; }
       if (!nativeUpdate.cancelled) await plugin.install({ fileName: NATIVE_APK_FILE });
     } catch (e) {
-      if (btn) { btn.disabled = false; btn.textContent = "Resume download"; }
-      if (summaryEl) summaryEl.textContent = "ডাউনলোড থেমে গেছে — Resume চাপলে যেখানে থেমেছিল সেখান থেকে শুরু হবে।";
-      if (!auto) alert("Update download ব্যর্থ: " + (e && (e.message || e)) + "\n\nআবার চাপলে যেখানে থেমেছিল সেখান থেকেই ডাউনলোড শুরু হবে।");
+      const msg = String((e && e.message) || e);
+      const wasCancelled = nativeUpdate.cancelled || /cancel/i.test(msg);
+      if (btn) { btn.disabled = false; btn.textContent = "▶ Resume download"; }
+      paintUpdateProgress(lastReceived, lastTotal, wasCancelled ? "ডাউনলোড বাতিল হয়েছে" : "⏸ থেমে গেছে");
+      if (summaryEl) summaryEl.textContent = wasCancelled
+        ? "ডাউনলোড বাতিল হয়েছে" + (lastReceived ? " (" + fmtBytes(lastReceived) + " পর্যন্ত ডাউনলোড হয়েছিল)" : "") + " — Resume চাপলে সেখান থেকে শুরু হবে।"
+        : "ডাউনলোড থেমে গেছে — Resume চাপলে যেখানে থেমেছিল সেখান থেকে শুরু হবে।";
+      if (!auto && !wasCancelled) alert("Update download ব্যর্থ: " + msg + "\n\nআবার চাপলে যেখানে থেমেছিল সেখান থেকেই ডাউনলোড শুরু হবে।");
     } finally {
       nativeUpdate.busy = false;
+      if (pollTimer) clearInterval(pollTimer);
       try { if (handle && handle.remove) handle.remove(); } catch (e) {}
     }
   }

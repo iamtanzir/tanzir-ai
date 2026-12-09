@@ -21,6 +21,7 @@ import java.net.URL;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * In-app APK updater.
@@ -35,6 +36,9 @@ public class ApkInstallerPlugin extends Plugin {
     private static final String USER_AGENT = "MrRobotAndroid";
     private static final Map<String, AtomicBoolean> DOWNLOAD_CANCEL = new ConcurrentHashMap<>();
     private static final Map<String, AtomicBoolean> DOWNLOAD_PAUSE = new ConcurrentHashMap<>();
+    // Last known total size of the in-flight APK download, so the UI can
+    // poll downloadState() for progress even between progress events.
+    private static final AtomicLong DOWNLOAD_TOTAL = new AtomicLong(0);
 
     @PluginMethod
     public void canInstall(PluginCall call) {
@@ -98,6 +102,7 @@ public class ApkInstallerPlugin extends Plugin {
                         }
                         long length = conn.getContentLengthLong();
                         long total = length > 0 ? have + length : 0;
+                        if (total > 0) DOWNLOAD_TOTAL.set(total);
                         long done = have;
                         byte[] buf = new byte[64 * 1024];
                         try (InputStream in = conn.getInputStream();
@@ -155,6 +160,7 @@ public class ApkInstallerPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("paused", true);
         ret.put("received", part.exists() ? part.length() : 0);
+        ret.put("total", DOWNLOAD_TOTAL.get());
         call.resolve(ret);
     }
 
@@ -176,6 +182,7 @@ public class ApkInstallerPlugin extends Plugin {
         ret.put("partial", part.exists() && part.length() > 0);
         ret.put("received", part.exists() ? part.length() : 0);
         ret.put("bytes", apk.exists() ? apk.length() : 0);
+        ret.put("total", DOWNLOAD_TOTAL.get());
         call.resolve(ret);
     }
 
