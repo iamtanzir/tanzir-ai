@@ -27,16 +27,19 @@ const fail = (msg) => {
 const version = JSON.parse(fs.readFileSync(path.join(ROOT, "version.json"), "utf8")).version;
 
 function zipDir(sourceDir, outFile) {
-  fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true });
-  if (fs.existsSync(outFile)) fs.rmSync(outFile);
+  // Resolve first: the zip branch below runs with cwd=sourceDir, so a relative
+  // destination would land inside the staging tree (CI run 48278117777).
+  const outAbs = path.resolve(outFile);
+  fs.mkdirSync(path.dirname(outAbs), { recursive: true });
+  if (fs.existsSync(outAbs)) fs.rmSync(outAbs);
   if (process.platform === "win32") {
     execFileSync(
       "powershell",
-      ["-NoProfile", "-Command", `Compress-Archive -Path '${sourceDir}\\*' -DestinationPath '${outFile}' -CompressionLevel Optimal`],
+      ["-NoProfile", "-Command", `Compress-Archive -Path '${sourceDir}\\*' -DestinationPath '${outAbs}' -CompressionLevel Optimal`],
       { stdio: "inherit" }
     );
   } else {
-    execFileSync("zip", ["-qry", outFile, "."], { cwd: sourceDir, stdio: "inherit" });
+    execFileSync("zip", ["-qry", outAbs, "."], { cwd: sourceDir, stdio: "inherit" });
   }
 }
 
