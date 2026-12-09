@@ -2,7 +2,7 @@
 
 A [Tauri 2](https://v2.tauri.app/) shell around the same web app in `dist/`.
 The UI is the single source of truth: run `npm run build` in the repo root
-first, then build the desktop binary.
+first, then build the desktop bundle.
 
 ## Requirements
 
@@ -24,22 +24,47 @@ first, then build the desktop binary.
 # 1. Web assets (repo root)
 npm run build
 
-# 2. Desktop binary
+# 2. Native bundle for this OS
 cd desktop/src-tauri
-cargo build --release
+npx tauri build --bundles nsis        # Windows installer + app binary
+npx tauri build --bundles dmg         # macOS .dmg and .app
+npx tauri build --bundles appimage,deb  # Linux
 ```
 
-The binary is written to `desktop/src-tauri/target/release/` (`mrrobot-desktop.exe`
-on Windows).
+Output lands in `desktop/src-tauri/target/<rust-target>/release/` (the raw
+binary is `mrrobot-desktop.exe` on Windows, `mrrobot-desktop` elsewhere) and
+in `release/bundle/<nsis|dmg|appimage|deb>/`.
 
-Installers (`msi`/`nsis` on Windows, `deb`/`appimage` on Linux, `dmg` on macOS)
-need the Tauri CLI:
+## Turning a local build into release files
+
+`scripts/assemble-desktop.mjs` copies each bundle to the exact file names the
+release page expects, so all platforms look alike:
 
 ```powershell
-npm install -g @tauri-apps/cli
-cd desktop/src-tauri
-tauri build
+node scripts/assemble-desktop.mjs x86_64-pc-windows-msvc
+node scripts/assemble-desktop.mjs aarch64-apple-darwin
+node scripts/assemble-desktop.mjs x86_64-apple-darwin
+node scripts/assemble-desktop.mjs x86_64-unknown-linux-gnu
 ```
+
+| Platform | Files written to `out/` |
+|---|---|
+| Windows | `MrRobot-Setup.exe`, `MrRobot-Portable.exe`, `MrRobot-Windows-x64.zip` |
+| macOS | `MrRobot-macOS-arm64.dmg` + `MrRobot-macOS-AppleSilicon.zip` (or the Intel pair) |
+| Linux | `MrRobot-Linux-x86_64.AppImage`, `MrRobot-Linux-amd64.deb`, `MrRobot-Linux-x64.tar.gz` |
+
+Run `node scripts/verify-release.mjs out <version>` afterwards: it opens every
+archive and fails if a package is empty, corrupt or built from another version.
+
+## Signing (optional, read by CI)
+
+- **Windows:** `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD`.
+  The workflow imports it, signs the installer and portable EXE, then checks
+  the signature with `Get-AuthenticodeSignature`.
+- **macOS:** `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`,
+  `APPLE_SIGNING_IDENTITY`, and for notarization `APPLE_ID`, `APPLE_PASSWORD`,
+  `APPLE_TEAM_ID`. Unsigned builds still produce a working DMG that opens with
+  right-click → Open.
 
 ## What works on desktop
 
@@ -47,5 +72,5 @@ tauri build
 - Offline AI in the browser engine (WebLLM + WebGPU) where WebView2/WebKitGTK
   supports WebGPU.
 - GGUF models are **not** executed by this desktop shell yet; the PC model list
-  in Settings links to Hugging Face. Adding llama.cpp as a Tauri sidecar is the
-  next step for fully offline GGUF chat on PC.
+  in Settings links to Hugging Face. The Android app is the fully offline
+  native build (llama.cpp).

@@ -15,3 +15,8 @@
 *.gif binary
 *.ico binary
 *.svg binary
+
+# The release source archive (git archive HEAD) skips the signed mobile
+# binaries: they are published as release assets and would only bloat it.
+downloads/*.apk export-ignore
+downloads/*.aab export-ignore

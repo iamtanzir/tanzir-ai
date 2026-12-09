@@ -25,7 +25,13 @@
 Latest release: [GitHub Releases](https://github.com/iamtanzir/tanzir-ai/releases/latest) · Version history: [Tags](https://github.com/iamtanzir/tanzir-ai/tags)
 
 - **Android:** [MrRobot.apk](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk) (direct install) · [MrRobot.aab](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.aab) (Google Play bundle)
-- **Windows · Linux · macOS · iOS · Web:** packages are attached to every [release](https://github.com/iamtanzir/tanzir-ai/releases/latest)
+- **Windows:** `MrRobot-Setup.exe` (installer) · `MrRobot-Portable.exe` · `MrRobot-Windows-x64.zip`
+- **Linux:** `MrRobot-Linux-x86_64.AppImage` · `MrRobot-Linux-amd64.deb` · `MrRobot-Linux-x64.tar.gz`
+- **macOS:** `MrRobot-macOS-arm64.dmg` (Apple Silicon) · `MrRobot-macOS-x64.dmg` (Intel) · `MrRobot-macOS-AppleSilicon.zip` / `MrRobot-macOS-Intel.zip`
+- **iOS:** `MrRobot-iOS.ipa` (unsigned, sideload with AltStore/Sideloadly) · `MrRobot-iOS.xcarchive.zip`
+- **Everything else:** `MrRobot-Web.zip` (static site) · `MrRobot-Source.zip` (clean source) · `MrRobot-All-Platform-Builds.zip` (every package + `START-HERE.md`) · `SHA256SUMS.txt`
+
+All of the above are attached to every [release](https://github.com/iamtanzir/tanzir-ai/releases/latest).
 
 Source for any version can be browsed with the branch/tag switcher above. Release notes: [CHANGELOG.md](./CHANGELOG.md). Publishing to app stores: [store/STORES.md](./store/STORES.md) · [PLAY_STORE.md](./PLAY_STORE.md).
 
@@ -73,11 +79,13 @@ Every release ships binaries for all platforms — grab the current version from
 |---|---|---|
 | Android | `MrRobot.apk` | Direct install; in-app updates are **pausable/resumable** and user-initiated |
 | Android (Play) | `MrRobot.aab` | Google Play build — updates via Play Store, no scan prompt |
-| Windows | setup `.exe` + portable `.exe` | Publisher: **Tanzir Ahmed** |
-| Linux | `.deb` + standalone binary | |
-| macOS | universal `.dmg` | Intel + Apple Silicon |
-| iOS | unsigned `.ipa` | Sideload (AltStore/SideStore or manual signing) |
+| Windows | `MrRobot-Setup.exe`, `MrRobot-Portable.exe`, `MrRobot-Windows-x64.zip` | Publisher: **Tanzir Ahmed**; setup installs WebView2 if missing |
+| Linux | `MrRobot-Linux-x86_64.AppImage`, `MrRobot-Linux-amd64.deb`, `MrRobot-Linux-x64.tar.gz` | AppImage needs `chmod +x`; tarball needs GTK/WebKit |
+| macOS | `MrRobot-macOS-arm64.dmg`, `MrRobot-macOS-x64.dmg`, plus `.zip` builds | Apple Silicon and Intel; unsigned builds open with right-click → Open |
+| iOS | `MrRobot-iOS.ipa` + `MrRobot-iOS.xcarchive.zip` | Unsigned — AltStore/Sideloadly sign it with your Apple ID |
 | Web / PWA | `MrRobot-Web.zip` or install from the live site | WebLLM offline models need WebGPU |
+| Verify | `SHA256SUMS.txt` | Checksums for every download in the release |
+| Everything | `MrRobot-All-Platform-Builds.zip` | All packages + `START-HERE.md` + clean source in one archive |
 
 Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 
@@ -137,7 +145,7 @@ skills.json               central skills pack (synced by the app)
 store/ + PLAY_STORE.md    app-store upload guides and listing texts
 android/                  Capacitor app + native llama.cpp (LlamaNative, ApkInstaller)
 desktop/src-tauri/        Tauri 2 desktop shell (Windows/Linux/macOS)
-scripts/                  version bump/guard, llama.cpp fetcher, model catalog updater
+scripts/                  version bump/guard, llama.cpp fetcher, release packaging + verification
 .github/workflows/        release-all (all platforms), android APK, monthly model sync
 ```
 
@@ -162,6 +170,27 @@ cd android
 ```
 
 Releases are cut with `npm run bump -- <x.y.z> "<date>"`, which keeps every version file in sync and fails the build on any mismatch.
+
+Desktop (Tauri 2 — needs Rust stable and the platform toolchain from `desktop/README.md`):
+
+```bash
+npm run build
+cd desktop/src-tauri
+npx tauri build --bundles nsis        # Windows installer (.exe)
+npx tauri build --bundles dmg         # macOS (.dmg + .app)
+npx tauri build --bundles appimage,deb  # Linux (.AppImage + .deb)
+node ../../scripts/assemble-desktop.mjs x86_64-pc-windows-msvc   # rename to release file names
+```
+
+The **Release all platforms** workflow builds the web bundle, Android APK/AAB (when the signing
+secrets are set), unsigned iOS IPA, and the Windows/Linux/macOS installers on each platform's own
+runner. It then checks every archive, writes `START-HERE.md` and `SHA256SUMS.txt`, and attaches the
+whole set to an existing release tag — so a fix can replace the binaries of the same release without
+raising the version:
+
+```bash
+gh workflow run release-all.yml -f tag=<existing tag>
+```
 
 ---
 
