@@ -115,6 +115,8 @@
     radial-gradient(900px 620px at 10% -10%, rgba(var(--accent-rgb), 0.13), transparent 62%),
     radial-gradient(820px 540px at 105% 0%, rgba(var(--accent-2-rgb), 0.16), transparent 58%),
     radial-gradient(700px 620px at 55% 115%, rgba(244, 114, 182, 0.07), transparent 62%),
+    radial-gradient(560px 420px at 84% 94%, rgba(244, 114, 182, 0.10), transparent 62%),
+    radial-gradient(520px 400px at 26% 76%, rgba(251, 191, 36, 0.05), transparent 60%),
     linear-gradient(180deg, #04060a 0%, #070b13 60%, #04060a 100%);
   --grid-line: rgba(120, 170, 255, 0.045);
   --sidebar-bg: linear-gradient(180deg, rgba(10, 15, 25, 0.94), rgba(6, 10, 18, 0.9));
@@ -148,6 +150,12 @@
   --card-fill-strong: rgba(255, 255, 255, 0.045);
   --switch-track: rgba(255, 255, 255, 0.1);
   --track-bg: rgba(255, 255, 255, 0.08);
+  /* Glass & 3D depth — resolved from the theme surfaces above, so every
+     skin and accent preset re-skins the glass automatically. */
+  --glass-bg: linear-gradient(145deg, color-mix(in srgb, var(--surface-2) 82%, transparent), color-mix(in srgb, var(--surface) 66%, transparent));
+  --glass-hi: rgba(255, 255, 255, 0.14);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.16), 0 18px 44px rgba(0, 0, 0, 0.32), 0 4px 14px rgba(0, 0, 0, 0.22);
+  --lift-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 14px 30px rgba(0, 0, 0, 0.34), 0 4px 10px rgba(0, 0, 0, 0.22), 0 0 22px rgba(var(--accent-2-rgb), 0.10);
   /* Noto Sans Bengali comes first so Bengali always uses the bundled font.
      Latin glyphs are not in that file, so they fall through to the UI font.
      This stops phones/desktops from shaping Bengali with a system font that
@@ -178,6 +186,7 @@ html[data-theme="oled"] {
   --body-backdrop:
     radial-gradient(900px 620px at 10% -10%, rgba(var(--accent-rgb), 0.10), transparent 62%),
     radial-gradient(820px 540px at 105% 0%, rgba(var(--accent-2-rgb), 0.10), transparent 58%),
+    radial-gradient(560px 420px at 84% 94%, rgba(244, 114, 182, 0.05), transparent 62%),
     linear-gradient(180deg, #000000 0%, #000000 100%);
   --grid-line: rgba(148, 163, 184, 0.04);
   --sidebar-bg: linear-gradient(180deg, #050505, #000000);
@@ -230,6 +239,8 @@ html[data-theme="light"] {
     radial-gradient(900px 620px at 10% -10%, rgba(var(--accent-rgb), 0.10), transparent 62%),
     radial-gradient(820px 540px at 105% 0%, rgba(var(--accent-2-rgb), 0.10), transparent 58%),
     radial-gradient(700px 620px at 55% 115%, rgba(244, 114, 182, 0.08), transparent 62%),
+    radial-gradient(560px 420px at 84% 94%, rgba(244, 114, 182, 0.10), transparent 62%),
+    radial-gradient(520px 400px at 26% 76%, rgba(251, 191, 36, 0.06), transparent 60%),
     linear-gradient(180deg, #f8fafc 0%, #eef2f7 60%, #f4f7fb 100%);
   --grid-line: rgba(15, 23, 42, 0.05);
   --sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(241, 245, 249, 0.94));
@@ -1983,6 +1994,54 @@ html.tab-hidden .cyber-scanline,
 html.tab-hidden .glitch::before,
 html.tab-hidden .glitch::after { animation-play-state: paused !important; }
 
+/* ---- Glassmorphism & 3D depth ------------------------------------------
+   Frosted, colourful glass built from the theme tokens, so every skin and
+   accent preset re-skins it. Blur stays on large stationary surfaces;
+   html.perf-lite and small screens drop it (rules below win), and hover
+   lifts only run when motion is welcome. */
+html[data-theme="light"] {
+  --glass-hi: rgba(255, 255, 255, 0.85);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(15, 23, 42, 0.05), 0 18px 44px rgba(30, 41, 82, 0.16), 0 4px 14px rgba(30, 41, 82, 0.10);
+  --lift-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 14px 30px rgba(30, 41, 82, 0.18), 0 4px 10px rgba(30, 41, 82, 0.12), 0 0 22px rgba(var(--accent-2-rgb), 0.12);
+}
+.orb-3 { width: 300px; height: 300px; bottom: -90px; left: 38%; background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.35), var(--accent-3) 42%, transparent 70%); opacity: 0.22; }
+.orb-1 { background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), var(--accent) 36%, transparent 68%); }
+.orb-2 { background: radial-gradient(circle at 38% 30%, rgba(255, 255, 255, 0.45), var(--accent-2) 38%, transparent 68%); }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes tz-orb-float { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(26px, -18px, 0) scale(1.06); } }
+  @keyframes tz-glass-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .orb.float-orb { animation: tz-orb-float 11s ease-in-out infinite alternate; }
+  .orb-2.float-orb { animation-duration: 14s; }
+  .orb-3.float-orb { animation-duration: 17s; }
+  .welcome { animation: tz-glass-in 0.5s ease both; }
+}
+.sidebar { background: var(--glass-bg); box-shadow: inset -1px 0 0 rgba(var(--accent-rgb), 0.10), inset 0 1px 0 var(--glass-hi); }
+.topbar { background: var(--glass-bg); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: inset 0 -1px 0 rgba(var(--accent-rgb), 0.08), 0 12px 32px rgba(0, 0, 0, 0.20); }
+html[data-theme="light"] .topbar { box-shadow: inset 0 -1px 0 rgba(var(--accent-rgb), 0.10), 0 12px 32px rgba(30, 41, 82, 0.10); }
+.brand-mark { background: linear-gradient(145deg, rgba(255, 255, 255, 0.20), rgba(var(--accent-rgb), 0.14) 45%, rgba(var(--accent-2-rgb), 0.22)); backdrop-filter: blur(6px) saturate(150%); -webkit-backdrop-filter: blur(6px) saturate(150%); box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 -6px 12px rgba(0, 0, 0, 0.16), 0 6px 18px rgba(var(--accent-rgb), 0.22); transition: transform 0.18s ease; }
+.welcome { background: var(--glass-bg); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border-color: rgba(var(--accent-rgb), 0.24); box-shadow: var(--glass-shadow), 0 0 70px rgba(var(--accent-2-rgb), 0.12); }
+.welcome::after { content: ""; position: absolute; inset: auto -18% -58% -18%; height: 72%; background: radial-gradient(ellipse at 50% 100%, rgba(244, 114, 182, 0.16), rgba(var(--accent-rgb), 0.08) 45%, transparent 68%); pointer-events: none; z-index: 0; }
+.welcome > * { position: relative; z-index: 1; }
+.welcome-badge { background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(var(--accent-2-rgb), 0.14)); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 0 var(--glass-hi), 0 4px 14px rgba(var(--accent-rgb), 0.14); }
+.welcome h2 span { background: linear-gradient(92deg, var(--accent), var(--accent-2-ink) 52%, var(--accent-3)); -webkit-background-clip: text; background-clip: text; }
+.suggestions { perspective: 800px; }
+.suggestion { background: var(--glass-bg); backdrop-filter: blur(10px) saturate(145%); -webkit-backdrop-filter: blur(10px) saturate(145%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 6px 18px rgba(0, 0, 0, 0.16); }
+.msg { box-shadow: inset 0 1px 0 var(--glass-hi), 0 12px 32px rgba(0, 0, 0, 0.26), 0 0 24px rgba(var(--accent-rgb), 0.05); }
+.msg.user { box-shadow: inset 0 1px 0 var(--glass-hi), 0 12px 32px rgba(76, 29, 149, 0.22), 0 0 26px rgba(var(--accent-2-rgb), 0.14); }
+@media (min-width: 861px) {
+  .msg { backdrop-filter: blur(10px) saturate(145%); -webkit-backdrop-filter: blur(10px) saturate(145%); }
+}
+.composer-shell { background: var(--glass-bg); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: var(--glass-shadow); }
+.composer-shell:focus-within { border-color: rgba(var(--accent-rgb), 0.55); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.10), 0 0 34px rgba(var(--accent-rgb), 0.18), inset 0 1px 0 var(--glass-hi), 0 18px 44px rgba(0, 0, 0, 0.40); }
+.modal-card { background: radial-gradient(520px 220px at 0% 0%, rgba(var(--accent-rgb), 0.10), transparent 70%), radial-gradient(620px 260px at 100% 100%, rgba(var(--accent-2-rgb), 0.10), transparent 65%), var(--glass-bg); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); box-shadow: var(--glass-shadow), 0 0 70px rgba(var(--accent-2-rgb), 0.14); }
+.primary-btn { background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 55%, var(--accent-3) 115%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -2px 6px rgba(0, 0, 0, 0.18), 0 8px 24px rgba(var(--accent-rgb), 0.28), 0 3px 10px rgba(var(--accent-2-rgb), 0.22); }
+.model-card, .provider-item { background: var(--glass-bg); backdrop-filter: blur(8px) saturate(140%); -webkit-backdrop-filter: blur(8px) saturate(140%); box-shadow: inset 0 1px 0 var(--glass-hi), 0 6px 18px rgba(0, 0, 0, 0.14); transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
+@media (prefers-reduced-motion: no-preference) {
+  .brand-mark:hover { transform: rotate(-5deg) scale(1.06); }
+  .suggestion:hover { transform: translateY(-3px) rotateX(5deg); box-shadow: var(--lift-shadow); }
+  .model-card:hover, .provider-item:hover { transform: translateY(-2px); box-shadow: var(--lift-shadow); border-color: rgba(var(--accent-rgb), 0.30); }
+}
+
 /* Respect the OS-level "reduce motion" setting even when the in-app toggle
    was never touched (matchMedia is also watched in app.js for live changes). */
 @media (prefers-reduced-motion: reduce) {
@@ -2001,6 +2060,14 @@ html.perf-lite .orb,
 html.perf-lite .cyber-scanline,
 html.perf-lite body::after { display: none !important; }
 html.perf-lite .msg { content-visibility: auto; }
+/* Glass blur is the first thing to go on low-end devices (see the
+   glassmorphism section above): solid token backgrounds remain. */
+html.perf-lite .msg, html.perf-lite .welcome, html.perf-lite .modal-card,
+html.perf-lite .composer-shell, html.perf-lite .suggestion,
+html.perf-lite .model-card, html.perf-lite .provider-item,
+html.perf-lite .brand-mark, html.perf-lite .welcome-badge {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 
@@ -2167,6 +2234,8 @@ button:focus-visible, .conv-item:focus-visible, a:focus-visible {
    unchanged. (Scrollbar gutter and heading balance live in their own rules.) */
 @media (prefers-reduced-transparency: reduce) {
   .topbar, .sidebar, .overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .welcome, .modal-card, .composer-shell, .msg, .suggestion, .model-card,
+  .provider-item, .brand-mark, .welcome-badge { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .sidebar { background: var(--sidebar-solid); }
   .topbar { background: var(--topbar-solid); }
 }
