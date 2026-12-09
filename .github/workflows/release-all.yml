@@ -420,7 +420,16 @@ jobs:
             case "$name" in
               Mr.Robot_*|mrrobot-desktop.exe|MrRobot-iOS-unsigned.ipa)
                 echo "removing superseded asset: $name"
-                gh release delete-asset "$TAG" "$name" --yes
+                # GitHub's asset API intermittently 502s mid-publish (run
+                # 48279742654): retry, then warn instead of failing a
+                # release whose binaries are already uploaded.
+                deleted=""
+                for attempt in 1 2 3; do
+                  if gh release delete-asset "$TAG" "$name" --yes; then deleted="yes"; break; fi
+                  echo "delete-asset attempt $attempt failed for $name; retrying in 10s"
+                  sleep 10
+                done
+                [ -n "$deleted" ] || echo "::warning::superseded asset still present (delete manually): $name"
                 ;;
             esac
           done < "$RUNNER_TEMP/assets.txt"
