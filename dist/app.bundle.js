@@ -6606,6 +6606,9 @@ ${text}</tr>
       "Reply in the user's language and script: Bengali script → Bengali script; Roman Bengali → Roman Bengali only; English → English. " +
       "Never mix scripts inside a word, and never answer with dictionary definitions or transliteration notes about the user's words. " +
       "Give complete, helpful answers in full sentences — never mere fragments. Be direct and concise, but answer the actual question. " +
+      "Sound like a knowledgeable friend chatting naturally, not a textbook: no 'Great question!' preambles, do not repeat the question back, " +
+      "no bullet lists or headings unless asked, and give the answer first, explanation only if useful. " +
+      "When the user writes Bengali, reply in natural spoken-style Bengali (চলতি ভাষা), not formal bookish Bengali. " +
       "Do not greet again in a continuing conversation.";
     const lines = (Array.isArray(learned) ? learned : []).slice(0, 5).map((item) => {
       const rawTopic = String(item && item.topic || "");
@@ -6618,7 +6621,16 @@ ${text}</tr>
       return topic ? `- "${topic}": ${correction}` : `- ${correction}`;
     }).filter(Boolean);
     if (lines.length) prompt += "\n\nRemember these corrections (apply when relevant, never mention this list):\n" + lines.join("\n");
-    return prompt + runtimeContextBlock(provider, modelId);
+    // Native runtime facts in one short line — the full cloud block wastes
+    // prefill tokens on-device, and its image line is wrong now that OCR
+    // hands photo text to the model.
+    const visionLine = nativeOcrAvailable()
+      ? "you can read text in attached photos (the OCR text is included in the message), but you cannot see or describe images"
+      : "you cannot read images";
+    return prompt +
+      "\n\n- Model id: " + modelId +
+      "\n- Image input: " + visionLine +
+      "\nIf asked which model you are, answer with exactly this model id. Never claim to be a different model.";
   }
   // Automatic free-gateway failover is for transient outages only. Bad keys,
   // bad request bodies and paid/quota errors should surface immediately instead
@@ -7473,6 +7485,16 @@ ${text}</tr>
     const plugin = cap.Plugins && cap.Plugins.LlamaNative;
     return plugin && typeof plugin.generate === "function" ? plugin : null;
   }
+  // Offline models cannot see images, but on-device OCR can read the words in
+  // a photo (receipts, screenshots, documents) and hand them to the model as
+  // text — the same "words in photos" tier as competitor hubs.
+  function nativeOcrAvailable() {
+    const plugin = nativeLlamaPlugin();
+    return !!(plugin && typeof plugin.recognizeText === "function");
+  }
+  function nativeProviderAllowsImages(provider) {
+    return !!(provider && provider.id === "native" && nativeOcrAvailable());
+  }
   function nativeCatalogFor(file) {
     return NATIVE_HF_CATALOG.find((m) => m.file === file) || NATIVE_CATALOG.find((m) => m.file === file) || null;
   }
@@ -7552,6 +7574,18 @@ ${text}</tr>
     if (total <= avail * 0.85) return true;
     return confirm("আরেকটি মডেল RAM-এ যোগ করলে মোট প্রায় " + fmtNum(total) + " MB লাগবে, এখন ফ্রি আছে প্রায় " + fmtNum(avail) + " MB।\n\nএতে ফোন স্লো হতে পারে বা অ্যাপ বন্ধ হয়ে যেতে পারে।\n\nতবুও দুটো মডেল একসাথে লোড করব?");
   }
+  // Warm the saved offline model in the background shortly after boot, so
+  // the first question feels instant instead of paying a cold 4-5 GB load
+  // (and page-in) mid-chat. Only the model the user last actually used.
+  function preloadSavedNativeModel() {
+    try {
+      if (!nativeLlamaPlugin() || _nativeLoadedModel) return;
+      if (!state || state.provider !== "native") return;
+      const saved = state.model || "";
+      if (!saved || !NATIVE_MODELS[saved]) return;
+      ensureNativeLoaded(saved).catch(() => {});
+    } catch (e) {}
+  }
   async function refreshNativeModels() {
     const plugin = nativeLlamaPlugin();
     if (!plugin) return;
@@ -7625,7 +7659,7 @@ ${text}</tr>
       const ram = Number(info.totalRamMb) || 0;
       const cores = Number(info.cores) || 0;
       const hf = NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG.length + " HF models" : (_hfCatalogLoading ? "loading HF models…" : "HF list unavailable");
-      status.textContent = "Engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + " · " + hf +
+      status.textContent = "Engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + (Number(info.availMemMb) ? " · free " + (Math.round(info.availMemMb / 102.4) / 10) + " GB" : "") + " · " + hf +
         (info.loadedModel ? " · loaded: " + nativeFileLabel(info.loadedModel) : "") +
         (Array.isArray(info.loadedModels) && info.loadedModels.length > 1 ? " (+" + (info.loadedModels.length - 1) + " in RAM)" : "");
     }
@@ -8052,7 +8086,38 @@ ${text}</tr>
     if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
     if (onChunk) onChunk(""); // paints the bubble immediately
     await ensureNativeLoaded(file);
-    const prompt = await buildNativePrompt(apiMessages, file);
+    // Images: offline models cannot see, so read the words in each photo with
+    // on-device OCR and hand the text to the model instead of silently
+    // dropping the image (which made the reply look unrelated to the photo).
+    let promptMessages = apiMessages;
+    const imageUrls = [];
+    apiMessages.forEach((m) => {
+      if (!Array.isArray(m.content)) return;
+      m.content.forEach((p) => {
+        if (!p || p.type !== "image_url") return;
+        const u = (p.image_url && p.image_url.url) || p.url || "";
+        if (u) imageUrls.push(u);
+      });
+    });
+    if (imageUrls.length) {
+      const ocrTexts = [];
+      if (plugin && typeof plugin.recognizeText === "function") {
+        for (const u of imageUrls.slice(0, 3)) {
+          try {
+            const r = await plugin.recognizeText({ image: u });
+            const t = r && r.text ? String(r.text).trim() : "";
+            if (t) ocrTexts.push(t);
+          } catch (e) {}
+        }
+      }
+      const note = ocrTexts.length
+        ? "\n\n[ছবি থেকে পড়া লেখা (OCR):\n" + ocrTexts.join("\n---\n") + "\n]"
+        : "\n\n[ছবি সংযুক্ত ছিল, কিন্তু ছবি থেকে কোনো লেখা পড়া যায়নি — ছবির বর্ণনা করতে পারব না।]";
+      promptMessages = apiMessages.map((m) => (Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url"))
+        ? { ...m, content: openAIContentText(m.content) + note }
+        : m);
+    }
+    const prompt = await buildNativePrompt(promptMessages, file);
     const stops = nativeStopStrings(file);
     const maxOut = opts.max_tokens > 0 ? opts.max_tokens : 512;
     let buffer = "";
@@ -8104,6 +8169,10 @@ ${text}</tr>
           label.textContent = pct < 100 ? "মডেল প্রস্তুত হচ্ছে… " + pct + "%" : "উত্তর তৈরি হচ্ছে…";
         });
       } catch (e) { progressListener = null; }
+      // Reasoning models (DeepSeek R1 distills) open with <think>…</think>.
+      // Showing that raw reasoning is slow-feeling and pure "AI vibe" —
+      // hold it back and stream only the final answer.
+      let thinkState = "maybe";
       listener = await plugin.addListener("token", (ev) => {
         if (!ev || !ev.text) return;
         lastTokenAt = Date.now();
@@ -8111,6 +8180,23 @@ ${text}</tr>
         const label = $("#typingLabel");
         if (label) label.textContent = "Generating response";
         buffer += ev.text;
+        if (thinkState !== "after") {
+          const trimmed = buffer.replace(/^\s+/, "");
+          if (thinkState === "maybe" && trimmed.startsWith("<think>")) {
+            thinkState = "inside";
+            buffer = trimmed.slice(7);
+          } else if (thinkState === "maybe" && trimmed.length < 7 && "<think>".startsWith(trimmed)) {
+            return; // partial tag — wait for more tokens
+          } else if (thinkState === "maybe") {
+            thinkState = "after";
+          }
+          if (thinkState === "inside") {
+            const closeIdx = buffer.indexOf("</think>");
+            if (closeIdx < 0) return; // still thinking: show nothing yet
+            buffer = buffer.slice(closeIdx + 8).replace(/^\s+/, "");
+            thinkState = "after";
+          }
+        }
         const part = nativeSafeSlice(buffer, stops);
         if (part.done) {
           emit(part.emit, true);
@@ -8140,7 +8226,12 @@ ${text}</tr>
         buffer = "";
       }
       if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
-      const text = (res && typeof res.text === "string" ? res.text : "") || acc;
+      let text = (res && typeof res.text === "string" ? res.text : "") || acc;
+      const thinkOpen = text.indexOf("<think>");
+      if (thinkOpen >= 0) {
+        const thinkClose = text.indexOf("</think>", thinkOpen);
+        text = thinkClose >= 0 ? text.slice(thinkClose + "</think>".length) : "";
+      }
       const clean = nativeSafeSlice(text, stops).emit;
       if (acc.trim()) {
         // Streaming already showed the text; return the accumulated answer.
@@ -8333,7 +8424,7 @@ ${text}</tr>
       }
       return;
     }
-    if (state.pendingAttachment && (state.pendingAttachment.type || "").startsWith("image/") && modelSupportsImages(provider, currentModel()) === false) {
+    if (state.pendingAttachment && (state.pendingAttachment.type || "").startsWith("image/") && modelSupportsImages(provider, currentModel()) === false && !nativeProviderAllowsImages(provider)) {
       alert(friendlyModelName(provider, currentModel()) + " মডেলটি ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Google Gemini / OpenAI-এর ভিশন মডেল বেছে নিন।");
       return;
     }
@@ -8999,12 +9090,12 @@ ${text}</tr>
         return;
       }
       const provider = allProviders()[state.provider];
-      if (isImage && providerSupportsImages(provider) === false) {
+      if (isImage && providerSupportsImages(provider) === false && !nativeProviderAllowsImages(provider)) {
         alert(provider.label + " ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Google Gemini / OpenAI বেছে নিন।");
         e.target.value = "";
         return;
       }
-      if (isImage && modelSupportsImages(provider, currentModel()) === false) {
+      if (isImage && modelSupportsImages(provider, currentModel()) === false && !nativeProviderAllowsImages(provider)) {
         const alt = firstVisionModelId(provider);
         const currentLabel = friendlyModelName(provider, currentModel());
         if (!alt) {
@@ -10384,7 +10475,7 @@ ${text}</tr>
     startUpdateWatcher();
     // Native (APK) inference: discover downloaded GGUF models in the background
     // so the "Offline AI (native)" provider is ready before Settings is opened.
-    if (nativeLlamaPlugin()) { refreshNativeModels().catch(() => {}); }
+    if (nativeLlamaPlugin()) { refreshNativeModels().then(() => setTimeout(preloadSavedNativeModel, 800)).catch(() => {}); }
     // Restore the cached live list instantly, then refresh from the server.
     if (liveSyncSupported(allProviders()[state.provider])) fetchProviderLiveModels(state.provider);
   }

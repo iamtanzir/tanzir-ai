@@ -441,10 +441,10 @@ public class LlamaNativePlugin extends Plugin {
         final int nCtx = Math.max(256, Math.min(8192, ctxOpt == null ? 2048 : ctxOpt));
         Integer threadsOpt = call.getInt("nThreads", 0);
         final int nThreads = (threadsOpt == null || threadsOpt <= 0)
-            ? Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 1))
+            ? Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() - 1))
             : Math.max(1, Math.min(8, threadsOpt));
-        Integer batchOpt = call.getInt("nBatch", 256);
-        final int nBatch = Math.max(32, Math.min(1024, batchOpt == null ? 256 : batchOpt));
+        Integer batchOpt = call.getInt("nBatch", 512);
+        final int nBatch = Math.max(128, Math.min(1024, batchOpt == null ? 512 : batchOpt));
         final File file = new File(modelsDir(), name);
         if (!file.exists()) {
             call.reject("Model file not found: " + name);
@@ -590,6 +590,46 @@ public class LlamaNativePlugin extends Plugin {
                 call.reject("Import failed: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             }
         });
+    }
+
+    // On-device OCR for "words in photos": offline text models cannot see
+    // images, but ML Kit's bundled recognizer reads the text in a photo
+    // (Latin script) so the model can answer questions about receipts,
+    // screenshots and documents. Fully offline — no Play Services model
+    // download is involved with the bundled text-recognition artifact.
+    @PluginMethod
+    public void recognizeText(PluginCall call) {
+        final String image = call.getString("image");
+        if (image == null || image.isEmpty()) {
+            call.reject("image is required");
+            return;
+        }
+        try {
+            String b64 = image;
+            int comma = b64.indexOf(',');
+            if (b64.startsWith("data:") && comma > 0) b64 = b64.substring(comma + 1);
+            byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (bitmap == null) {
+                call.reject("Could not decode image");
+                return;
+            }
+            com.google.mlkit.vision.common.InputImage input =
+                com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0);
+            com.google.mlkit.vision.text.TextRecognizer recognizer =
+                com.google.mlkit.vision.text.TextRecognition.getClient(
+                    new com.google.mlkit.vision.text.latin.TextRecognizerOptions.Builder().build());
+            recognizer.process(input)
+                .addOnSuccessListener(result -> {
+                    JSObject ret = new JSObject();
+                    ret.put("text", result.getText());
+                    call.resolve(ret);
+                })
+                .addOnFailureListener(e -> call.reject("OCR failed: " + e.getMessage()))
+                .addOnCompleteListener(task -> recognizer.close());
+        } catch (Throwable t) {
+            call.reject("OCR failed: " + (t.getMessage() == null ? t.toString() : t.getMessage()));
+        }
     }
 
     @PluginMethod

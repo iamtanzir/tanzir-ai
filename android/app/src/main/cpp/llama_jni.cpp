@@ -29,6 +29,10 @@ struct Engine {
     int n_ctx = 2048;
     int n_batch = 256;
     std::atomic<bool> stop{false};
+    // Tokens currently resident in this context's KV cache (prompt prefix
+    // plus everything generated since). Lets follow-up turns reuse the KV
+    // prefix instead of re-prefilling the whole conversation every time.
+    std::vector<llama_token> past;
 };
 
 void quiet_log(enum ggml_log_level level, const char * text, void * /*user_data*/) {
@@ -237,9 +241,13 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeLoadModel(JNIEnv * env, jclass /*
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = (uint32_t) n_ctx;
     cparams.n_batch = (uint32_t) n_batch;
-    cparams.n_ubatch = (uint32_t) (n_batch < 128 ? n_batch : 128);
+    cparams.n_ubatch = (uint32_t) (n_batch < 512 ? n_batch : 512);
     cparams.n_threads = n_threads;
     cparams.n_threads_batch = n_threads;
+    // Quantized KV cache: ~2x decode speed and half the KV RAM on phones,
+    // negligible quality cost at Q8_0.
+    cparams.type_k = GGML_TYPE_Q8_0;
+    cparams.type_v = GGML_TYPE_Q8_0;
     cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
     cparams.no_perf = true;
 
@@ -357,24 +365,48 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
         return env->NewStringUTF("");
     }
 
-    // Fresh context for each turn: no stale KV cache from an aborted answer.
     llama_memory_t mem = llama_get_memory(e->ctx);
-    llama_memory_clear(mem, true);
 
     // Leave room for the answer; drop the oldest turns when the prompt alone
-    // would overflow the context window.
+    // would overflow the context window. Truncation shifts every position,
+    // so it invalidates KV-prefix reuse (reset both).
     int room = e->n_ctx - (int) max_tokens - 8;
     if (room < 64) room = 64;
     if ((int) tokens.size() > room) {
         tokens.erase(tokens.begin(), tokens.begin() + ((int) tokens.size() - room));
+        e->past.clear();
+        llama_memory_clear(mem, true);
     }
 
-    // Feed the prompt in <=128-token chunks (not the full batch): each chunk
-    // then reports progress, so a cold 4-5 GB model whose first full-batch
-    // prefill takes over a minute still shows movement instead of looking
-    // frozen (and tripping the JS stall watchdog).
+    // Reuse the KV prefix from the previous turn when the prompt starts the
+    // same way (the normal case: history only grows). Follow-ups then
+    // prefill just the new tokens instead of the whole conversation — the
+    // single biggest responsiveness win on a phone. Only identical tokens
+    // at identical positions are kept; everything after the first
+    // divergence is trimmed from KV and re-decoded.
+    size_t common = 0;
+    while (common < e->past.size() && common < tokens.size() && e->past[common] == tokens[common]) common++;
+    if (common == 0) {
+        llama_memory_clear(mem, true);
+        e->past.clear();
+    } else if (common < e->past.size()) {
+        if (llama_memory_seq_rm(mem, 0, (llama_pos) common, -1)) {
+            e->past.resize(common);
+        } else {
+            LOG_E("kv trim failed; falling back to full prefill");
+            llama_memory_clear(mem, true);
+            e->past.clear();
+            common = 0;
+        }
+    }
+    if (common > 0) LOG_I("kv prefix reused: %zu/%zu tokens", common, tokens.size());
+
+    // Feed the remaining prompt in <=128-token chunks (not the full batch):
+    // each chunk then reports progress, so a cold 4-5 GB model whose first
+    // chunk takes a while still shows movement instead of looking frozen
+    // (and tripping the JS stall watchdog).
     const size_t prefill_step = e->n_batch < 128 ? (size_t) e->n_batch : 128;
-    for (size_t i = 0; i < tokens.size(); i += prefill_step) {
+    for (size_t i = common; i < tokens.size(); i += prefill_step) {
         if (e->stop.load()) break;
         int n = (int) (tokens.size() - i);
         if (n > (int) prefill_step) n = (int) prefill_step;
@@ -382,6 +414,7 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
             LOG_E("prompt decode failed at %zu", i);
             return env->NewStringUTF(out.c_str());
         }
+        for (int k = 0; k < n; k++) e->past.push_back(tokens[i + k]);
         LOG_I("prefill %zu/%zu tokens", i + n, tokens.size());
         // Report progress often enough that the UI never looks frozen, but not
         // so often that the JNI call itself slows the prefill down.
@@ -425,6 +458,7 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerate(JNIEnv * env, jclass /*c
         }
 
         if (!decode_chunk(e, &id, 1)) break;
+        e->past.push_back(id);
     }
 
     llama_sampler_free(smpl);

@@ -114,7 +114,12 @@ jobs:
         if: env.HAS_KEYSTORE == 'true'
         run: |
           cd android
-          bash gradlew assembleDirectRelease bundlePlayRelease --no-daemon --max-workers=2
+          for attempt in 1 2; do
+            bash gradlew assembleDirectRelease bundlePlayRelease --no-daemon --max-workers=2 && break
+            if [ "$attempt" = "2" ]; then exit 1; fi
+            echo "Gradle attempt $attempt failed (often Maven Central 429) — retrying in 30s"
+            sleep 30
+          done
           mkdir -p ../out
           cp app/build/outputs/apk/direct/release/app-direct-release.apk ../out/MrRobot.apk
           cp app/build/outputs/bundle/playRelease/app-play-release.aab ../out/MrRobot.aab
@@ -123,7 +128,12 @@ jobs:
         if: env.HAS_KEYSTORE != 'true'
         run: |
           cd android
-          bash gradlew assembleDirectDebug --no-daemon --max-workers=2
+          for attempt in 1 2; do
+            bash gradlew assembleDirectDebug --no-daemon --max-workers=2 && break
+            if [ "$attempt" = "2" ]; then exit 1; fi
+            echo "Gradle attempt $attempt failed (often Maven Central 429) — retrying in 30s"
+            sleep 30
+          done
           mkdir -p ../out
           cp app/build/outputs/apk/direct/debug/app-direct-debug.apk ../out/MrRobot-debug.apk
           echo "::notice::No ANDROID_KEYSTORE_BASE64 secret — the signed APK/AAB already on the release are kept."
