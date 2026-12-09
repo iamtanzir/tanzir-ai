@@ -6,6 +6,13 @@ name: Release all platforms
 # Trigger manually with the tag whose release should receive the binaries:
 #   gh workflow run release-all.yml -f tag=v1.1.45
 #
+# Binaries are built from the branch the workflow is dispatched from (main),
+# NOT from the tag's tree: a same-version fix lives on main ahead of the tag,
+# and the tag tree predates this pipeline (09 Dec 2026 run 48272362313 failed
+# every desktop job because scripts/assemble-desktop.mjs and the icon set do
+# not exist at the v1.1.45 tag commit). The publish job fails fast when the
+# version.json on that branch does not match the requested tag.
+#
 # Android is rebuilt here only when the signing keystore is available as
 # secrets (ANDROID_KEYSTORE_BASE64 + friends). Otherwise the already-signed
 # APK/AAB uploaded from a local build are kept untouched, because a rebuild
@@ -34,9 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -64,9 +70,8 @@ jobs:
     env:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
+      # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -133,9 +138,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     steps:
+      # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -210,9 +214,8 @@ jobs:
       WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
       WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
+      # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -273,9 +276,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      # Build from the dispatched branch (main), not the tag — see header note.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -300,6 +302,11 @@ jobs:
           EXPECTED_VERSION: ${{ inputs.tag }}
         run: |
           VERSION="${EXPECTED_VERSION#v}"
+          BRANCH_VERSION="$(node -p "require('./version.json').version")"
+          if [ "$BRANCH_VERSION" != "$VERSION" ]; then
+            echo "::error::Branch version $BRANCH_VERSION does not match requested tag $VERSION — dispatch from a branch carrying this version (same-version fixes on main are the intended flow)."
+            exit 1
+          fi
           rm -f uploads/MrRobot-debug.apk
           node scripts/verify-release.mjs uploads "$VERSION"
       - name: Write release notes
