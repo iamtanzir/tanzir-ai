@@ -1,0 +1,18 @@
+# Cloudflare Workers Builds config for the `ai` worker (ai.tanzir-ahmed.workers.dev).
+#
+# The dashboard build runs `npm run build` (rollup -> dist/) then
+# `npx wrangler deploy`. Without this file wrangler auto-detects the whole
+# repo root as the assets directory — which now includes
+# downloads/MrRobot.apk (39 MiB) and blows the 25 MiB per-asset limit, so
+# every deploy failed from the ML Kit build onward. Point assets at the
+# built site only: dist/ is a complete self-contained deployment
+# (index.html, theme-boot.js, styles, bundle, fonts, icons, sw.js).
+name = "ai"
+compatibility_date = "2026-12-07"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+[observability]
+enabled = true
