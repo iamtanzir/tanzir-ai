@@ -28,3 +28,6 @@ desktop/node_modules/
 # Release assembly output (CI/local packaging)
 /out/
 /release/
+
+# Cloudflare Wrangler local state (the config itself is committed: wrangler.toml)
+.wrangler/

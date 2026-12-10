@@ -94,3 +94,40 @@ platform's own runner — never one web wrapper pretending to be several:
   GitHub Pages serves them to the in-app updater, and the same two files are
   uploaded to the release. A release whose `downloads/` files are stale will
   offer Android users the old build.
+
+## Hosting / deploy formula (fixed — verified 10 Dec 2026, do not break)
+
+Three independent channels; pushing code never auto-builds mobile/PC:
+
+- **Web — GitHub Pages (primary):** branch deploy from the repo root on push
+  to `main`. No build step; serves root files + `dist/` + `downloads/`.
+- **Web — Cloudflare Worker `ai` (Workers Builds):** the dashboard build
+  runs `npm run build`, then `npx wrangler deploy`. `wrangler.toml` at the
+  repo root is authoritative and MUST stay:
+  - `name = "ai"` with a current `compatibility_date`.
+  - `[assets] directory = "./dist"` — **never `"."`**: the repo root
+    contains `downloads/MrRobot.apk` (39 MiB), over the 25 MiB Workers
+    per-asset limit; deploying the root fails every build since the APK
+    grew past the limit (ML Kit, 09 Dec 2026).
+  - **No `binding = "ASSETS"`** — assets-only workers reject bindings
+    ("Cannot use assets with a binding in an assets-only Worker"). Add a
+    binding only together with a real `main` worker script.
+  - Before pushing hosting changes, verify: `npx wrangler deploy --dry-run`
+    passes (reads the dist files, checks sizes), and no file in `dist/`
+    exceeds 25 MiB.
+- **Web — Vercel (optional):** `vercel.json` (build `npm run build`, output
+  `dist/`, `api/` functions) for manual CLI deploys. A failing Vercel check
+  with a green clean-tree build (`npm ci && npm run build` in a fresh copy)
+  is a dashboard/integration issue — read the deployment log (Details link,
+  or `vercel inspect <id> --logs` with a token) before changing repo code.
+- **Mobile + PC:** manual `gh workflow run release-all.yml -f tag=<tag>`
+  only (see pipeline section above). The Android test-APK workflow is
+  tag/manual only. The monthly model-catalog sync is the only scheduled
+  workflow.
+
+Instant same-second check failures with no annotations are external
+trigger-level failures (Cloudflare/Vercel side), not code — confirm via
+the dashboard build log before touching repo code for them. (Learned
+09–10 Dec 2026: Workers Builds failed on consecutive commits while
+Actions/Pages/local builds were all green; root cause was the assets
+directory above, and the fix verified with a wrangler dry-run.)
