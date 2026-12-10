@@ -7778,6 +7778,23 @@ ${text}</tr>
       btn.addEventListener("click", () => deleteNativeModel(btn.dataset.nativeDelete));
     });
   }
+  // SHA-256 (Hugging Face LFS oid) for a catalog model file, resolved lazily
+  // at download time so a corrupted/truncated multi-GB download is rejected
+  // instead of poisoning the hub. Empty = unknown, verify is skipped.
+  async function nativeModelSha256(file) {
+    const meta = nativeCatalogFor(file);
+    if (!meta || !meta.repo) return "";
+    try {
+      const repoPath = String(meta.repo).split("/").map(encodeURIComponent).join("/");
+      const res = await fetch("https://huggingface.co/api/models/" + repoPath + "/tree/main?recursive=true", { headers: { Accept: "application/json" } });
+      if (!res.ok) return "";
+      const items = await res.json();
+      const hit = (Array.isArray(items) ? items : []).find((it) => it && it.path === file);
+      return hit && hit.oid ? String(hit.oid) : "";
+    } catch (e) {
+      return "";
+    }
+  }
   async function downloadNativeModel(file) {
     const plugin = nativeLlamaPlugin();
     const meta = nativeCatalogFor(file);
@@ -7812,7 +7829,8 @@ ${text}</tr>
           if (label) label.textContent = text;
         }
       });
-      const res = await plugin.downloadModel({ url: meta.url, name: file });
+      const expectedSha = await nativeModelSha256(file);
+      const res = await plugin.downloadModel({ url: meta.url, name: file, sha256: expectedSha });
       if (res && res.paused) {
         // Paused by the user: .part stays on disk; the card now offers Resume
         // from exactly this byte. Global bar stays hidden (card shows it all).

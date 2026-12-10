@@ -220,6 +220,7 @@ public class LlamaNativePlugin extends Plugin {
         }
         final AtomicBoolean cancel = new AtomicBoolean(false);
         final AtomicBoolean pause = new AtomicBoolean(false);
+        final String expectedSha = call.getString("sha256", "");
         DOWNLOAD_CANCEL.put(name, cancel);
         DOWNLOAD_PAUSE.put(name, pause);
         call.setKeepAlive(true);
@@ -228,6 +229,7 @@ public class LlamaNativePlugin extends Plugin {
             File part = new File(modelsDir(), name + ".part");
             final int maxAttempts = 4;
             Exception lastError = null;
+            java.security.MessageDigest digest = null;
             ModelDownloadService.start(getContext(), "Mr.Robot", "Downloading " + name);
             try {
                 notifyProgress(name, part.exists() ? part.length() : 0, 0,
@@ -265,6 +267,20 @@ public class LlamaNativePlugin extends Plugin {
                         long contentLength = conn.getContentLengthLong();
                         long total = contentLength > 0 ? have + contentLength : 0;
                         long done = have;
+                        // SHA-256 of the full file for the optional checksum
+                        // verify: reset on a fresh start, seed with the
+                        // already-downloaded .part prefix when resuming.
+                        digest = null;
+                        if (expectedSha != null && !expectedSha.isEmpty()) {
+                            digest = java.security.MessageDigest.getInstance("SHA-256");
+                            if (resumed && have > 0) {
+                                byte[] pre = new byte[128 * 1024];
+                                try (InputStream pin = new java.io.FileInputStream(part)) {
+                                    int pn;
+                                    while ((pn = pin.read(pre)) > 0) digest.update(pre, 0, pn);
+                                }
+                            }
+                        }
                         long lastReport = 0;
                         byte[] buf = new byte[128 * 1024];
                         try (InputStream in = conn.getInputStream();
@@ -274,6 +290,7 @@ public class LlamaNativePlugin extends Plugin {
                                 if (cancel.get()) throw new IllegalStateException("cancelled");
                                 if (pause.get()) { pausedHit = true; break; }
                                 out.write(buf, 0, n);
+                                if (digest != null) digest.update(buf, 0, n);
                                 done += n;
                                 long now = System.currentTimeMillis();
                                 if (now - lastReport > 250) {
@@ -311,6 +328,15 @@ public class LlamaNativePlugin extends Plugin {
                     if (check.read(magic) != 4
                         || magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') {
                         throw new IllegalStateException("Downloaded file is not a GGUF model");
+                    }
+                }
+                if (digest != null) {
+                    StringBuilder hex = new StringBuilder();
+                    for (byte b : digest.digest()) hex.append(String.format("%02x", b));
+                    if (!hex.toString().equalsIgnoreCase(expectedSha)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        part.delete();
+                        throw new IllegalStateException("Checksum mismatch — download corrupted, please retry");
                     }
                 }
                 if (target.exists() && !target.delete()) {
