@@ -61,6 +61,8 @@ public class LlamaNativePlugin extends Plugin {
     // ---- native bridge ----------------------------------------------------
     private static native long nativeLoadModel(String path, int nCtx, int nThreads, int nBatch);
     private static native void nativeFreeModel(long handle);
+    private static native boolean nativeSaveState(long handle, String path);
+    private static native boolean nativeRestoreState(long handle, String path);
     private static native void nativeStop(long handle);
     private static native String nativeGenerate(long handle, String prompt, int maxTokens,
                                                 float temperature, float topP, int topK,
@@ -102,7 +104,10 @@ public class LlamaNativePlugin extends Plugin {
     private void unloadOne(String name) {
         if (name == null || name.isEmpty()) return;
         Long h = loadedHandles.remove(name);
-        if (h != null) freeHandle(h);
+        if (h != null) {
+            try { nativeSaveState(h, kvFile(name).getAbsolutePath()); } catch (Throwable ignored) {}
+            freeHandle(h);
+        }
         if (name.equals(loadedModel)) {
             String next = "";
             for (String n : loadedHandles.keySet()) { next = n; break; }
@@ -116,6 +121,19 @@ public class LlamaNativePlugin extends Plugin {
             throw new IllegalStateException("Could not create the model folder");
         }
         return dir;
+    }
+
+    // One KV snapshot per model: [tokens + llama state], restored on load
+    // so a restarted app / reloaded model resumes mid-conversation instead
+    // of re-prefilling the whole history. Guarded everywhere — any failure
+    // just falls back to a fresh prefill.
+    private File kvFile(String name) {
+        File dir = new File(getContext().getFilesDir(), "kv");
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return new File(dir, safeName(name) + ".kvstate");
     }
 
     private static String safeName(String name) {
@@ -416,6 +434,7 @@ public class LlamaNativePlugin extends Plugin {
             File file = new File(modelsDir(), name);
             JSObject ret = new JSObject();
             ret.put("deleted", file.exists() && file.delete());
+            kvFile(name).delete();
             call.resolve(ret);
         });
     }
@@ -467,6 +486,7 @@ public class LlamaNativePlugin extends Plugin {
                 if (handle == 0L) throw new IllegalStateException("llama.cpp could not load this model file");
                 loadedHandles.put(name, handle);
                 setActive(name);
+                try { nativeRestoreState(handle, kvFile(name).getAbsolutePath()); } catch (Throwable ignored) {}
                 JSObject ret = new JSObject();
                 ret.put("loaded", true);
                 ret.put("name", name);
@@ -663,6 +683,7 @@ public class LlamaNativePlugin extends Plugin {
         if (!namedModel.isEmpty() && loadedHandles.containsKey(namedModel)) {
             setActive(namedModel);
         }
+        final String genModel = loadedModel;
         final long handle = modelHandle;
         if (handle == 0L) {
             call.reject("No model loaded. Download and load a model first.");
@@ -724,6 +745,7 @@ public class LlamaNativePlugin extends Plugin {
                     notifyListeners("progress", ev);
                 });
                 flush.accept(true);
+                try { nativeSaveState(handle, kvFile(genModel).getAbsolutePath()); } catch (Throwable ignored) {}
                 JSObject ret = new JSObject();
                 ret.put("text", text == null ? streamed.toString() : text);
                 ret.put("stopped", stopRequested.get());

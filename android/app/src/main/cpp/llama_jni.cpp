@@ -284,6 +284,72 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeFreeModel(JNIEnv * /*env*/, jclas
     delete e;
 }
 
+// KV-cache persistence (one slot per model file, managed by Java):
+// [uint32 token_count][uint64 state_bytes][tokens][llama state bytes].
+// Restoring sets Engine::past, so the next generate() prefix-reuses the
+// restored KV exactly like an in-session follow-up. Any mismatch (other
+// model, other n_ctx, corrupt file) simply fails and prefill runs fresh.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeSaveState(JNIEnv * env, jclass /*clazz*/, jlong handle, jstring path) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->ctx) return JNI_FALSE;
+    const char * cpath = env->GetStringUTFChars(path, nullptr);
+    if (!cpath) return JNI_FALSE;
+    std::string file(cpath);
+    env->ReleaseStringUTFChars(path, cpath);
+    size_t state_size = llama_state_get_size(e->ctx);
+    if (state_size == 0 || state_size > 128 * 1024 * 1024) return JNI_FALSE;
+    std::vector<uint8_t> buf(state_size);
+    size_t written = llama_state_get_data(e->ctx, buf.data(), state_size);
+    if (written == 0) return JNI_FALSE;
+    FILE * f = fopen(file.c_str(), "wb");
+    if (!f) return JNI_FALSE;
+    uint32_t token_count = (uint32_t) e->past.size();
+    uint64_t state_bytes = (uint64_t) written;
+    bool ok = fwrite(&token_count, sizeof(token_count), 1, f) == 1
+        && fwrite(&state_bytes, sizeof(state_bytes), 1, f) == 1
+        && (token_count == 0 || fwrite(e->past.data(), sizeof(llama_token), token_count, f) == token_count)
+        && fwrite(buf.data(), 1, (size_t) state_bytes, f) == (size_t) state_bytes;
+    fclose(f);
+    if (!ok) {
+        remove(file.c_str());
+        return JNI_FALSE;
+    }
+    LOG_I("kv state saved: %u tokens, %llu bytes", token_count, (unsigned long long) state_bytes);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeRestoreState(JNIEnv * env, jclass /*clazz*/, jlong handle, jstring path) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->ctx) return JNI_FALSE;
+    const char * cpath = env->GetStringUTFChars(path, nullptr);
+    if (!cpath) return JNI_FALSE;
+    std::string file(cpath);
+    env->ReleaseStringUTFChars(path, cpath);
+    FILE * f = fopen(file.c_str(), "rb");
+    if (!f) return JNI_FALSE;
+    uint32_t token_count = 0;
+    uint64_t state_bytes = 0;
+    bool ok = fread(&token_count, sizeof(token_count), 1, f) == 1
+        && fread(&state_bytes, sizeof(state_bytes), 1, f) == 1
+        && state_bytes > 0 && state_bytes <= 128 * 1024 * 1024
+        && token_count <= (uint32_t) e->n_ctx;
+    std::vector<llama_token> tokens(token_count);
+    std::vector<uint8_t> buf;
+    if (ok) {
+        ok = (token_count == 0 || fread(tokens.data(), sizeof(llama_token), token_count, f) == token_count);
+        buf.resize((size_t) state_bytes);
+        ok = ok && fread(buf.data(), 1, (size_t) state_bytes, f) == (size_t) state_bytes;
+    }
+    fclose(f);
+    if (!ok) return JNI_FALSE;
+    if (llama_state_set_data(e->ctx, buf.data(), (size_t) state_bytes) == 0) return JNI_FALSE;
+    e->past.assign(tokens.begin(), tokens.end());
+    LOG_I("kv state restored: %u tokens", token_count);
+    return JNI_TRUE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeModelInfo(JNIEnv * env, jclass /*clazz*/, jlong handle) {
     auto * e = (Engine *) (intptr_t) handle;
