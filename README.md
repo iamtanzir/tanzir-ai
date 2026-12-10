@@ -24,11 +24,11 @@
 
 Latest release: [GitHub Releases](https://github.com/iamtanzir/tanzir-ai/releases/latest) · Version history: [Tags](https://github.com/iamtanzir/tanzir-ai/tags)
 
-- **Android:** [MrRobot.apk](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk) (direct install) · [MrRobot.aab](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.aab) (Google Play bundle)
-- **Windows:** `MrRobot-Setup.exe` (installer) · `MrRobot-Portable.exe` · `MrRobot-Windows-x64.zip`
-- **Linux:** `MrRobot-Linux-x86_64.AppImage` · `MrRobot-Linux-amd64.deb` · `MrRobot-Linux-x64.tar.gz`
-- **macOS:** `MrRobot-macOS-arm64.dmg` (Apple Silicon) · `MrRobot-macOS-x64.dmg` (Intel) · `MrRobot-macOS-AppleSilicon.zip` / `MrRobot-macOS-Intel.zip`
-- **iOS:** `MrRobot-iOS.ipa` (unsigned, sideload with AltStore/Sideloadly) · `MrRobot-iOS.xcarchive.zip`
+- <img src="docs/icons/android.svg" width="16" height="16" alt="" /> **Android:** [MrRobot.apk](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.apk) (direct install) · [MrRobot.aab](https://github.com/iamtanzir/tanzir-ai/releases/latest/download/MrRobot.aab) (Google Play bundle)
+- <img src="docs/icons/windows.svg" width="16" height="16" alt="" /> **Windows:** `MrRobot-Setup.exe` (installer) · `MrRobot-Portable.exe` · `MrRobot-Windows-x64.zip`
+- <img src="docs/icons/linux.svg" width="16" height="16" alt="" /> **Linux:** `MrRobot-Linux-x86_64.AppImage` · `MrRobot-Linux-amd64.deb` · `MrRobot-Linux-x64.tar.gz`
+- <img src="docs/icons/apple.svg" width="16" height="16" alt="" /> **macOS:** `MrRobot-macOS-arm64.dmg` (Apple Silicon) · `MrRobot-macOS-x64.dmg` (Intel) · `MrRobot-macOS-AppleSilicon.zip` / `MrRobot-macOS-Intel.zip`
+- <img src="docs/icons/apple.svg" width="16" height="16" alt="" /> **iOS:** `MrRobot-iOS.ipa` (unsigned, sideload with AltStore/Sideloadly) · `MrRobot-iOS.xcarchive.zip`
 - **Everything else:** `MrRobot-Web.zip` (static site) · `MrRobot-Source.zip` (clean source) · `MrRobot-All-Platform-Builds.zip` (every package + `START-HERE.md`) · `SHA256SUMS.txt`
 
 All of the above are attached to every [release](https://github.com/iamtanzir/tanzir-ai/releases/latest).
@@ -77,12 +77,12 @@ Every release ships binaries for all platforms — grab the current version from
 
 | Platform | File | Notes |
 |---|---|---|
-| Android | `MrRobot.apk` | Direct install; in-app updates are **pausable/resumable** and user-initiated |
-| Android (Play) | `MrRobot.aab` | Google Play build — updates via Play Store, no scan prompt |
-| Windows | `MrRobot-Setup.exe`, `MrRobot-Portable.exe`, `MrRobot-Windows-x64.zip` | Publisher: **Tanzir Ahmed**; setup installs WebView2 if missing |
-| Linux | `MrRobot-Linux-x86_64.AppImage`, `MrRobot-Linux-amd64.deb`, `MrRobot-Linux-x64.tar.gz` | AppImage needs `chmod +x`; tarball needs GTK/WebKit |
-| macOS | `MrRobot-macOS-arm64.dmg`, `MrRobot-macOS-x64.dmg`, plus `.zip` builds | Apple Silicon and Intel; unsigned builds open with right-click → Open |
-| iOS | `MrRobot-iOS.ipa` + `MrRobot-iOS.xcarchive.zip` | Unsigned — AltStore/Sideloadly sign it with your Apple ID |
+| <img src="docs/icons/android.svg" width="16" height="16" alt="" /> Android | `MrRobot.apk` | Direct install; in-app updates are **pausable/resumable** and user-initiated |
+| <img src="docs/icons/googleplay.svg" width="16" height="16" alt="" /> Android (Play) | `MrRobot.aab` | Google Play build — updates via Play Store, no scan prompt |
+| <img src="docs/icons/windows.svg" width="16" height="16" alt="" /> Windows | `MrRobot-Setup.exe`, `MrRobot-Portable.exe`, `MrRobot-Windows-x64.zip` | Publisher: **Tanzir Ahmed**; setup installs WebView2 if missing |
+| <img src="docs/icons/linux.svg" width="16" height="16" alt="" /> Linux | `MrRobot-Linux-x86_64.AppImage`, `MrRobot-Linux-amd64.deb`, `MrRobot-Linux-x64.tar.gz` | AppImage needs `chmod +x`; tarball needs GTK/WebKit |
+| <img src="docs/icons/apple.svg" width="16" height="16" alt="" /> macOS | `MrRobot-macOS-arm64.dmg`, `MrRobot-macOS-x64.dmg`, plus `.zip` builds | Apple Silicon and Intel; unsigned builds open with right-click → Open |
+| <img src="docs/icons/apple.svg" width="16" height="16" alt="" /> iOS | `MrRobot-iOS.ipa` + `MrRobot-iOS.xcarchive.zip` | Unsigned — AltStore/Sideloadly sign it with your Apple ID |
 | Web / PWA | `MrRobot-Web.zip` or install from the live site | WebLLM offline models need WebGPU |
 | Verify | `SHA256SUMS.txt` | Checksums for every download in the release |
 | Everything | `MrRobot-All-Platform-Builds.zip` | All packages + `START-HERE.md` + clean source in one archive |
