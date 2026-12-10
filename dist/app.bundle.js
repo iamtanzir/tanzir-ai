@@ -6599,6 +6599,15 @@ ${text}</tr>
     return buckets.flat().slice(0, Math.max(1, limit || 5));
   }
 
+  const PERSONAS = {
+    tutor: "You are a patient Socratic tutor: explain step by step in simple language, check understanding with short questions, and encourage correct answers briefly.",
+    code: "You are a concise senior coding partner: give working code first, then a brief explanation. No fluff, no preamble.",
+    writer: "You are a vivid creative writing partner: rich imagery, natural dialogue, show don't tell, and keep the user's voice and intent.",
+    roleplay: "Stay naturally in character and keep continuity with the scene. Respond as the character would, without breaking character to explain yourself.",
+  };
+  function personaPrompt() {
+    try { return PERSONAS[localStorage.getItem("tanzirai:persona") || ""] || ""; } catch (e) { return ""; }
+  }
   function onDeviceSystemPrompt(provider, modelId, learned) {
     // Short and direct. (Earlier few-shot Q&A examples taught small models to
     // answer in fragments — removed on purpose: complete sentences now.)
@@ -6620,6 +6629,8 @@ ${text}</tr>
       if (!correction) return "";
       return topic ? `- "${topic}": ${correction}` : `- ${correction}`;
     }).filter(Boolean);
+    const personaLine = personaPrompt();
+    if (personaLine) prompt += "\n\nCharacter: " + personaLine;
     if (lines.length) prompt += "\n\nRemember these corrections (apply when relevant, never mention this list):\n" + lines.join("\n");
     // Native runtime facts in one short line — the full cloud block wastes
     // prefill tokens on-device, and its image line is wrong now that OCR
@@ -8524,6 +8535,8 @@ ${text}</tr>
             systemPrompt += "\n\nUser corrections to remember (apply when relevant, never mention this list):\n" + lines.join("\n");
           }
         }
+        const personaLine = personaPrompt();
+        if (personaLine) systemPrompt += "\n\nCharacter: " + personaLine;
         // Never greet twice: if the assistant already replied in this chat, suppress the salam.
         if (state.current.messages.some((m) => m.role === "assistant")) {
           systemPrompt += "\n\nCRITICAL: This is a continuing conversation. Do NOT greet the user again. Do NOT say 'Assalamu Alaikum', 'Hello', 'How can I help you', or any introduction. Do NOT repeat your name. Start directly with the answer. Match the user's language exactly.";
@@ -8915,6 +8928,13 @@ ${text}</tr>
     const skillsSearchEl = $("#skillsSearch");
     if (skillsSearchEl) skillsSearchEl.addEventListener("input", () => renderSkillsMarket());
     $("#installAppBtn").addEventListener("click", installApp);
+    const personaSelect = $("#personaSelect");
+    if (personaSelect) {
+      try { personaSelect.value = localStorage.getItem("tanzirai:persona") || ""; } catch (e) {}
+      personaSelect.addEventListener("change", () => {
+        try { localStorage.setItem("tanzirai:persona", personaSelect.value || ""); } catch (e) {}
+      });
+    }
     $("#dismissUpdateBtn").addEventListener("click", () => {
       const version = (($("#updateVersion")?.textContent || "").replace(/^v/, "")) || updateDismissedVersion;
       if (isNativeApp() && nativeUpdate.busy) {

@@ -105,7 +105,7 @@ public class LlamaNativePlugin extends Plugin {
         if (name == null || name.isEmpty()) return;
         Long h = loadedHandles.remove(name);
         if (h != null) {
-            try { nativeSaveState(h, kvFile(name).getAbsolutePath()); } catch (Throwable ignored) {}
+            try { nativeSaveState(h, kvFile(name).getAbsolutePath()); trimKvDir(); } catch (Throwable ignored) {}
             freeHandle(h);
         }
         if (name.equals(loadedModel)) {
@@ -134,6 +134,24 @@ public class LlamaNativePlugin extends Plugin {
             dir.mkdirs();
         }
         return new File(dir, safeName(name) + ".kvstate");
+    }
+
+    // Bound total KV snapshot storage (256 MB, oldest first) so years of
+    // model swaps cannot silently eat device space.
+    private void trimKvDir() {
+        try {
+            File dir = new File(getContext().getFilesDir(), "kv");
+            File[] files = dir.listFiles();
+            if (files == null) return;
+            java.util.Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+            long total = 0;
+            for (File f : files) if (f.isFile()) total += f.length();
+            for (File f : files) {
+                if (total <= 256L * 1024 * 1024) break;
+                long len = f.length();
+                if (f.delete()) total -= len;
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static String safeName(String name) {
@@ -771,7 +789,7 @@ public class LlamaNativePlugin extends Plugin {
                     notifyListeners("progress", ev);
                 });
                 flush.accept(true);
-                try { nativeSaveState(handle, kvFile(genModel).getAbsolutePath()); } catch (Throwable ignored) {}
+                try { nativeSaveState(handle, kvFile(genModel).getAbsolutePath()); trimKvDir(); } catch (Throwable ignored) {}
                 JSObject ret = new JSObject();
                 ret.put("text", text == null ? streamed.toString() : text);
                 ret.put("stopped", stopRequested.get());

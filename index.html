@@ -261,6 +261,15 @@
       <div class="appearance-preview" aria-hidden="true">
         <span class="ap-dot"></span><span class="ap-bar"></span><span class="ap-chip">Live preview</span>
       </div>
+      <div class="divider"><span>Character</span></div>
+      <select id="personaSelect" class="conn-input" aria-label="Character persona" style="width:100%">
+        <option value="">Assistant (default)</option>
+        <option value="tutor">Tutor — ধাপে ধাপে শেখায়</option>
+        <option value="code">Code Buddy — কোড আগে, ব্যাখ্যা কম</option>
+        <option value="writer">Creative Writer — গল্প ও লেখালেখি</option>
+        <option value="roleplay">Roleplay Partner — চরিত্রে থেকে উত্তর</option>
+      </select>
+      <p class="muted" style="margin:6px 0 0">Character বেছে নিলে মডেল সেই style-এ উত্তর দেবে — online আর offline দুটোতেই। এই ডিভাইসে সেভ থাকে।</p>
       <!-- API key input fields (always visible at top — provider status + key save/remove) -->
       <div class="divider" id="connDivider"><span>🔑 API keys &amp; connections</span></div>
       <p class="muted" style="margin:0 0 8px">কোন provider-এ key connected আছে সেটা স্বয়ংক্রিয়ভাবে দেখাবে। Key সেভ করলেই সেই provider-এর লাইভ মডেল (Free / Paid) অটো লোড হয় — ↻ বাটন দিয়ে যেকোনো সময় রিফ্রেশ করা যায়। Key শুধু এই ব্রাউজারেই থাকে, সবসময় localStorage-এ সেভ থাকে।</p>
