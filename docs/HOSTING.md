@@ -44,6 +44,30 @@ GitHub Pages and the workers.dev URL both answer 200 today.
 Render / Railway / Fly.io free tiers have been removed, time-limited or
 sleep-based — fine for trials, not for "publish once, runs forever".
 
+## Deploy separation (how publishing works now)
+
+One codebase, three independent deploy channels — pushing code never
+auto-builds mobile/PC binaries, and a release never redeploys the website:
+
+| Channel | Trigger | What ships |
+|---|---|---|
+| Web (GitHub Pages) | push to `main` | Static site straight from the repo root — direct repo deploy, no build step |
+| Mobile + PC (all platforms) | Manual: `gh workflow run release-all.yml -f tag=<tag>` | APK/AAB, EXE/DMG/AppImage/DEB, IPA, Web zip, source — attached to that release only |
+| Android test APK | tag push `v*` or manual dispatch | Debug APK build artifact only (never published) |
+| Model catalog sync | monthly schedule + manual | `models-free.json` update commit |
+
+External git auto-deploys are **not** part of this flow. To keep branch
+checks green, disconnect them once in their dashboards (the deployments
+themselves stay live):
+
+- **Vercel:** project → Settings → Git → Disconnect repository.
+  `vercel.json` remains in the repo only for occasional manual
+  `vercel --prod` CLI deploys.
+- **Cloudflare Workers Builds:** dashboard → Workers & Pages → `ai` →
+  Builds → disconnect the git build (or pause automatic builds). The
+  existing `ai.tanzir-ahmed.workers.dev` deployment keeps serving its
+  last build either way.
+
 ## Verdict
 
 - **Frontend (the whole app experience): Cloudflare Pages** for unlimited
