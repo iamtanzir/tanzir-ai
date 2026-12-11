@@ -27,6 +27,9 @@ set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(LLAMA_SUBPROCESS OFF CACHE BOOL "" FORCE)
 set(LLAMA_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(LLAMA_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+# Standalone mtmd library (multimodal: vision projector) without the full
+# tools tree — linked into libmrrobot_llama below.
+set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(GGML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -45,4 +48,4 @@ find_library(log-lib log)
 
 add_library(mrrobot_llama SHARED llama_jni.cpp)
 target_compile_options(mrrobot_llama PRIVATE -O3 -ffast-math)
-target_link_libraries(mrrobot_llama PRIVATE llama ${log-lib} android)
+target_link_libraries(mrrobot_llama PRIVATE llama mtmd ${log-lib} android)

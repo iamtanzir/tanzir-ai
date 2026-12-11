@@ -15,6 +15,8 @@
 #include <vector>
 
 #include "llama.h"
+#include "mtmd.h"
+#include "mtmd-helper.h"
 
 #define TAG "MrRobotLlama"
 #define LOG_I(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -33,6 +35,10 @@ struct Engine {
     // plus everything generated since). Lets follow-up turns reuse the KV
     // prefix instead of re-prefilling the whole conversation every time.
     std::vector<llama_token> past;
+    // Vision projector (mtmd context), loaded on demand per model and
+    // freed with the engine. nullptr = text-only.
+    mtmd_context * vision = nullptr;
+    std::string vision_path;
 };
 
 void quiet_log(enum ggml_log_level level, const char * text, void * /*user_data*/) {
@@ -279,6 +285,7 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeFreeModel(JNIEnv * /*env*/, jclas
     auto * e = (Engine *) (intptr_t) handle;
     if (!e) return;
     e->stop.store(true);
+    if (e->vision) { mtmd_free(e->vision); e->vision = nullptr; }
     if (e->ctx) llama_free(e->ctx);
     if (e->model) llama_model_free(e->model);
     delete e;
@@ -404,6 +411,177 @@ Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeChatTemplate(JNIEnv * env, jclass
                                                buf.data(), (int32_t) buf.size());
     if (written <= 0) return nullptr;
     return utf8_to_jstring(env, buf.data(), (size_t) written);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeLoadVisionProjector(JNIEnv * env, jclass /*clazz*/, jlong handle, jstring mmproj) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->model) return JNI_FALSE;
+    const char * cpath = env->GetStringUTFChars(mmproj, nullptr);
+    if (!cpath) return JNI_FALSE;
+    std::string file(cpath);
+    env->ReleaseStringUTFChars(mmproj, cpath);
+    if (e->vision && e->vision_path == file) return JNI_TRUE;
+    if (e->vision) {
+        mtmd_free(e->vision);
+        e->vision = nullptr;
+        e->vision_path.clear();
+    }
+    mtmd_context_params params = mtmd_context_params_default();
+    params.use_gpu = false;
+    params.print_timings = false;
+    mtmd_context * mctx = mtmd_init_from_file(file.c_str(), e->model, params);
+    if (!mctx) {
+        LOG_E("vision projector load failed: %s", file.c_str());
+        return JNI_FALSE;
+    }
+    e->vision = mctx;
+    e->vision_path = file;
+    LOG_I("vision projector loaded: %s (vision=%d audio=%d mrope=%d)", file.c_str(),
+          (int) mtmd_support_vision(mctx), (int) mtmd_support_audio(mctx), (int) mtmd_decode_use_mrope(mctx));
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeUnloadVisionProjector(JNIEnv * /*env*/, jclass /*clazz*/, jlong handle) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (e && e->vision) {
+        mtmd_free(e->vision);
+        e->vision = nullptr;
+        e->vision_path.clear();
+    }
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeHasVision(JNIEnv * /*env*/, jclass /*clazz*/, jlong handle) {
+    auto * e = (Engine *) (intptr_t) handle;
+    return (e && e->vision && mtmd_support_vision(e->vision)) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Multimodal generation: prompt contains the "%image%" marker (replaced
+// here with mtmd's own marker), image arrives as JPEG/PNG bytes. Vision
+// turns always prefill fresh (image embeddings are not part of the text
+// prefix-reuse model), and the KV snapshot is left untouched by Java.
+extern "C" JNIEXPORT jstring JNICALL
+Java_ai_tanzir_mrrobot_LlamaNativePlugin_nativeGenerateVision(JNIEnv * env, jclass /*clazz*/, jlong handle,
+                                                              jstring prompt, jbyteArray image_bytes, jint max_tokens,
+                                                              jfloat temperature, jfloat top_p, jint top_k,
+                                                              jfloat repeat_penalty, jint seed, jobject sink,
+                                                              jobject progress) {
+    auto * e = (Engine *) (intptr_t) handle;
+    if (!e || !e->ctx || !e->vocab || !e->vision || !prompt || !image_bytes) return env->NewStringUTF("");
+    const char * cprompt = env->GetStringUTFChars(prompt, nullptr);
+    if (!cprompt) return env->NewStringUTF("");
+    std::string templ(cprompt);
+    env->ReleaseStringUTFChars(prompt, cprompt);
+    const char * marker = mtmd_default_marker();
+    if (marker && *marker) {
+        std::string marked;
+        size_t at = 0;
+        while (true) {
+            size_t hit = templ.find("%image%", at);
+            if (hit == std::string::npos) { marked.append(templ.substr(at)); break; }
+            marked.append(templ.substr(at, hit - at));
+            marked.append(marker);
+            at = hit + 7;
+        }
+        templ = marked;
+    }
+    jsize img_len = env->GetArrayLength(image_bytes);
+    if (img_len <= 0) return env->NewStringUTF("");
+    std::vector<unsigned char> img((size_t) img_len);
+    env->GetByteArrayRegion(image_bytes, 0, img_len, reinterpret_cast<jbyte *>(img.data()));
+
+    e->stop.store(false);
+    g_sink_pending.clear();
+    std::string out;
+    out.reserve(4096);
+
+    auto wrapper = mtmd_helper_bitmap_init_from_buf(e->vision, img.data(), img.size(), false, mtmd_helper_init_opt_default());
+    if (!wrapper.bitmap) {
+        LOG_E("vision: could not decode image bytes");
+        return env->NewStringUTF("");
+    }
+    mtmd_input_text input{templ.c_str(), templ.size(), true, true};
+    const mtmd_bitmap * bitmaps[1] = {wrapper.bitmap};
+    mtmd_input_chunks * chunks = mtmd_input_chunks_init();
+    int32_t rc = mtmd_tokenize(e->vision, chunks, &input, bitmaps, 1);
+    if (rc != 0) {
+        LOG_E("vision: mtmd_tokenize failed: %d", rc);
+        mtmd_input_chunks_free(chunks);
+        mtmd_bitmap_free(wrapper.bitmap);
+        return env->NewStringUTF("");
+    }
+
+    llama_memory_t mem = llama_get_memory(e->ctx);
+    llama_memory_clear(mem, true);
+    e->past.clear();
+
+    llama_pos n_past = 0;
+    size_t n_chunks = mtmd_input_chunks_size(chunks);
+    size_t tokens_total = mtmd_helper_get_n_tokens(chunks);
+    size_t tokens_done = 0;
+    for (size_t i = 0; i < n_chunks && !e->stop.load(); i++) {
+        const mtmd_input_chunk * chunk = mtmd_input_chunks_get(chunks, i);
+        if (mtmd_input_chunk_get_type(chunk) == MTMD_INPUT_CHUNK_TYPE_TEXT) {
+            rc = mtmd_helper_eval_chunk_single(e->vision, e->ctx, chunk, n_past, 0, e->n_batch, i == n_chunks - 1, &n_past);
+        } else {
+            rc = mtmd_encode_chunk(e->vision, chunk);
+            if (rc == 0) {
+                float * embd = mtmd_get_output_embd(e->vision);
+                rc = mtmd_helper_decode_image_chunk(e->vision, e->ctx, chunk, embd, n_past, 0, e->n_batch, &n_past, nullptr, nullptr);
+            }
+        }
+        if (rc != 0) {
+            LOG_E("vision: chunk eval failed: %zu rc=%d", i, rc);
+            break;
+        }
+        tokens_done += mtmd_input_chunk_get_n_tokens(chunk);
+        call_progress(env, progress, (int) tokens_done, (int) tokens_total);
+    }
+    mtmd_input_chunks_free(chunks);
+    mtmd_bitmap_free(wrapper.bitmap);
+    if (e->stop.load()) return env->NewStringUTF(out.c_str());
+
+    llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
+    sparams.no_perf = true;
+    llama_sampler * smpl = llama_sampler_chain_init(sparams);
+    llama_sampler_chain_add(smpl, llama_sampler_init_penalties(
+        llama_vocab_n_tokens(e->vocab), 64, repeat_penalty, 0.0f, 0.0f));
+    if (temperature <= 0.0f) {
+        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_k(top_k));
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist((uint32_t) seed));
+    }
+
+    char piece[512];
+    for (int i = 0; i < (int) max_tokens; i++) {
+        if (e->stop.load()) break;
+        llama_token id = llama_sampler_sample(smpl, e->ctx, -1);
+        if (id == LLAMA_TOKEN_NULL) break;
+        if (llama_vocab_is_eog(e->vocab, id)) break;
+        int n = llama_token_to_piece(e->vocab, id, piece, (int32_t) sizeof(piece), 0, false);
+        if (n < 0) {
+            std::string big((size_t) (-n), '\0');
+            int n2 = llama_token_to_piece(e->vocab, id, &big[0], (int32_t) big.size(), 0, false);
+            if (n2 > 0) {
+                out.append(big.data(), (size_t) n2);
+                call_sink(env, sink, big.data(), n2);
+            }
+        } else if (n > 0) {
+            out.append(piece, (size_t) n);
+            call_sink(env, sink, piece, n);
+        }
+        if (!decode_chunk(e, &id, 1)) break;
+    }
+
+    llama_sampler_free(smpl);
+    flush_sink(env, sink);
+    LOG_I("vision generated %zu bytes", out.size());
+    return utf8_to_jstring(env, out.data(), out.size());
 }
 
 extern "C" JNIEXPORT jstring JNICALL

@@ -6582,10 +6582,20 @@ ${text}</tr>
     const needle = String(userText || "").toLowerCase();
     const bareTopic = (item) => String(item.topic || "").replace(/^skills:/i, "");
     const isPack = (item) => /^skills:/i.test(String(item.topic || ""));
+    // Bengali/English synonyms so a Bengali arithmetic question still pulls
+    // the math skill in (the topic word itself is English in the pack).
+    const SYNONYMS = {
+      math: ["যোগ", "বিয়োগ", "গুণ", "ভাগ", "অঙ্ক", "হিসাব", "calculate", "sum", "multiply", "divide"],
+      code: ["কোড", "code", "function", "bug", "error", "program"],
+      translation: ["অনুবাদ", "translate", "translation"],
+      greeting: ["সালাম", "hello", "হ্যালো"],
+    };
     const matched = (item) => {
       const b = bareTopic(item).toLowerCase().trim();
       if (!b || !needle) return false;
       if (needle.includes(b)) return true;
+      const syns = SYNONYMS[b] || [];
+      if (syns.some((w) => needle.includes(w))) return true;
       return b.split(/[^a-z0-9\u0980-\u09FF]+/).some((w) => w.length > 2 && needle.includes(w));
     };
     const buckets = [[], [], [], []];
@@ -7393,9 +7403,9 @@ ${text}</tr>
   // an offline fallback when Hugging Face cannot be reached.
   const HF_API_BASE = "https://huggingface.co/api";
   const HF_MOBILE_AUTHOR = "LlamaPal";
-  const HF_CACHE_KEY = STORAGE_PREFIX + "hfCatalogV1";
+  const HF_CACHE_KEY = STORAGE_PREFIX + "hfCatalogV2";
   const HF_CACHE_TTL = 6 * 60 * 60 * 1000;
-  const HF_MOBILE_LIMIT = 24;
+  const HF_MOBILE_LIMIT = 60;
   let NATIVE_HF_CATALOG = [];
   let _hfCatalogLoading = false;
   let _hfPcLoaded = false;
@@ -7428,7 +7438,7 @@ ${text}</tr>
       const models = await hfApi(`/models?author=${HF_MOBILE_AUTHOR}&filter=gguf&sort=downloads&direction=-1&limit=${HF_MOBILE_LIMIT}`);
       // Chat models only: the hub also lists image/upscaler GGUFs, which the
       // llama.cpp chat engine cannot run.
-      const list = (models || []).filter((m) => m && m.id && (!m.pipeline_tag || m.pipeline_tag === "text-generation"));
+      const list = (models || []).filter((m) => m && m.id && (!m.pipeline_tag || m.pipeline_tag === "text-generation" || m.pipeline_tag === "image-text-to-text"));
       const entries = [];
       // A few models at a time: one tree request per repo gives file names+sizes.
       for (let i = 0; i < list.length; i += 4) {
@@ -7437,6 +7447,10 @@ ${text}</tr>
         trees.forEach((res, idx) => {
           if (res.status !== "fulfilled") return;
           const repo = batch[idx].id;
+          // Vision projector that belongs to this repo (if any): attached to
+          // every chat GGUF entry below so the hub can offer Photos support
+          // and download the projector alongside the model.
+          const projFile = ((res.value || []).map((f) => f.path || "").find((n) => /mmproj[^/]*\.gguf$/i.test(n)) || "");
           (res.value || []).forEach((f) => {
             const name = f.path || "";
             if (!/\.gguf$/i.test(name)) return;
@@ -7452,6 +7466,7 @@ ${text}</tr>
               repo,
               label: repo.split("/")[0] + "/" + repoShort + " · " + quant,
               quant,
+              mmproj: projFile,
               bytes,
               ramMb: Math.round(mb * 1.1) + 256,
               minRamMb: Math.round(mb * 1.1) + 1400,
@@ -7504,7 +7519,9 @@ ${text}</tr>
     return !!(plugin && typeof plugin.recognizeText === "function");
   }
   function nativeProviderAllowsImages(provider) {
-    return !!(provider && provider.id === "native" && nativeOcrAvailable());
+    if (!provider || provider.id !== "native") return false;
+    const plugin = nativeLlamaPlugin();
+    return !!(plugin && (typeof plugin.recognizeText === "function" || typeof plugin.generateVision === "function"));
   }
   function nativeCatalogFor(file) {
     return NATIVE_HF_CATALOG.find((m) => m.file === file) || NATIVE_CATALOG.find((m) => m.file === file) || null;
@@ -7712,6 +7729,7 @@ ${text}</tr>
         meta.quant ? '<span class="model-chip">' + escapeHtml(meta.quant) + '</span>' : "",
         '<span class="model-chip">' + nativeSizeChip(meta.bytes) + '</span>',
         downloaded ? '<span class="model-chip hot">Downloaded</span>' : "",
+        meta.mmproj && NATIVE_MODELS[meta.mmproj] ? '<span class="model-chip ok">Photos</span>' : "",
         resident && !loaded ? '<span class="model-chip ok">In RAM</span>' : "",
         paused ? '<span class="model-chip hot">Paused · ' + escapeHtml(fmtBytes(partial)) + '</span>' : "",
         tooBig ? '<span class="model-chip hot">RAM কম হতে পারে</span>' : "",
@@ -7792,11 +7810,12 @@ ${text}</tr>
   // SHA-256 (Hugging Face LFS oid) for a catalog model file, resolved lazily
   // at download time so a corrupted/truncated multi-GB download is rejected
   // instead of poisoning the hub. Empty = unknown, verify is skipped.
-  async function nativeModelSha256(file) {
+  async function nativeModelSha256(file, repoHint) {
     const meta = nativeCatalogFor(file);
-    if (!meta || !meta.repo) return "";
+    const repo = (meta && meta.repo) || repoHint || "";
+    if (!repo) return "";
     try {
-      const repoPath = String(meta.repo).split("/").map(encodeURIComponent).join("/");
+      const repoPath = String(repo).split("/").map(encodeURIComponent).join("/");
       const res = await fetch("https://huggingface.co/api/models/" + repoPath + "/tree/main?recursive=true", { headers: { Accept: "application/json" } });
       if (!res.ok) return "";
       const items = await res.json();
@@ -7852,6 +7871,15 @@ ${text}</tr>
       } else {
         finalRatio = 1;
         finalText = "✓ ডাউনলোড সম্পন্ন — এখন \"Use\" চাপুন বা Chat-এ Offline AI বেছে নিন।";
+        if (meta.mmproj && !NATIVE_MODELS[meta.mmproj]) {
+          // Vision projector add-on: fetched alongside the chat model so
+          // Photos work offline later. Failure leaves text-only use intact.
+          try {
+            nativeProgress(0, "ভিশন প্রজেক্টর ডাউনলোড হচ্ছে…");
+            const mmSha = await nativeModelSha256(meta.mmproj, meta.repo);
+            await plugin.downloadModel({ url: "https://huggingface.co/" + meta.repo + "/resolve/main/" + encodeURIComponent(meta.mmproj) + "?download=true", name: meta.mmproj, sha256: mmSha });
+          } catch (e) {}
+        }
         await refreshNativeModels();
       }
     } catch (e) {
@@ -8128,7 +8156,20 @@ ${text}</tr>
         if (u) imageUrls.push(u);
       });
     });
-    if (imageUrls.length) {
+    // Vision first: if this model has a downloaded projector (mmproj) and the
+    // engine supports it, the photo goes in as real image tokens. OCR below
+    // remains the fallback for text-only models ("words in photos").
+    let visionReady = false;
+    let visionImageUrl = "";
+    const mmprojFile = ((nativeCatalogFor(file) || {}).mmproj) || Object.keys(NATIVE_MODELS).find((f) => /mmproj/i.test(f)) || "";
+    if (imageUrls.length && plugin && typeof plugin.generateVision === "function" && mmprojFile && NATIVE_MODELS[mmprojFile]) {
+      try {
+        const lp = await plugin.loadVisionProjector({ name: file, mmproj: mmprojFile });
+        visionReady = !!(lp && lp.ready);
+        if (visionReady) visionImageUrl = imageUrls[0];
+      } catch (e) {}
+    }
+    if (imageUrls.length && !visionReady) {
       const ocrTexts = [];
       if (plugin && typeof plugin.recognizeText === "function") {
         for (const u of imageUrls.slice(0, 3)) {
@@ -8146,7 +8187,19 @@ ${text}</tr>
         ? { ...m, content: openAIContentText(m.content) + note }
         : m);
     }
-    const prompt = await buildNativePrompt(promptMessages, file);
+    let prompt = await buildNativePrompt(promptMessages, file);
+    if (visionReady) {
+      const lastUserMsg = [...promptMessages].reverse().find((m) => m && m.role === "user");
+      const userText = lastUserMsg ? openAIContentText(lastUserMsg.content).trim() : "";
+      if (userText && prompt.includes(userText)) {
+        prompt = prompt.replace(userText, "%image%\n" + userText);
+      } else {
+        const headers = ["<|im_start|>assistant", "<start_of_turn>model", "\nassistant\n", "\nAssistant:"];
+        let at = -1;
+        for (const h of headers) { const i = prompt.lastIndexOf(h); if (i > at) at = i; }
+        prompt = at >= 0 ? prompt.slice(0, at) + "%image%\n" + prompt.slice(at) : "%image%\n" + prompt;
+      }
+    }
     const stops = nativeStopStrings(file);
     const maxOut = opts.max_tokens > 0 ? opts.max_tokens : 512;
     let buffer = "";
@@ -8239,7 +8292,7 @@ ${text}</tr>
       // phone and must not eat the first-token budget.
       lastTokenAt = Date.now();
       lastActivityAt = Date.now();
-      const res = await plugin.generate({
+      const genParams = {
         prompt,
         name: file,
         maxTokens: maxOut,
@@ -8249,7 +8302,11 @@ ${text}</tr>
         topP: 0.9,
         topK: 40,
         repeatPenalty: 1.15,
-      });    if (buffer) {
+      };
+      const res = visionReady
+        ? await plugin.generateVision({ ...genParams, image: visionImageUrl })
+        : await plugin.generate(genParams);
+      if (buffer) {
         const part = nativeSafeSlice(buffer, stops);
         emit(part.emit, false);
         buffer = "";
@@ -8599,16 +8656,44 @@ ${text}</tr>
       let responseModel = model;
       let fallbackNotice = "";
 
+      // Coalesce streaming paints: re-parsing the whole accumulated answer on
+      // every token chunk is the main-thread jank that feels like a slow
+      // phone. Paint at most every ~100ms (first chunk immediately), and only
+      // auto-scroll when already near the bottom.
+      let streamTimer = null;
+      let streamDirty = false;
+      const flushStream = () => {
+        streamTimer = null;
+        if (!streamDirty || !stillVisible()) return;
+        streamDirty = false;
+        const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 160;
+        contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
+        if (nearBottom) scrollToBottom();
+      };
+      const streamPush = (d) => {
+        const first = !accumulated;
+        accumulated += d;
+        streamDirty = true;
+        if (first) {
+          streamDirty = false;
+          contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
+          scrollToBottom();
+          return;
+        }
+        if (streamTimer) return;
+        streamTimer = setTimeout(flushStream, 100);
+      };
+
       if (provider.type === "native") {
-        if (state.settings.streaming) await nativeChat(apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
+        if (state.settings.streaming) await nativeChat(apiMessages, { ...opts, stream: true }, streamPush);
         else accumulated = await nativeChat(apiMessages, { ...opts, stream: false }, null);
         if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
       } else if (provider.type === "offline") {
-        if (state.settings.streaming) await offlineChat(apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
+        if (state.settings.streaming) await offlineChat(apiMessages, { ...opts, stream: true }, streamPush);
         else accumulated = await offlineChat(apiMessages, { ...opts, stream: false }, null);
         if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
       } else if (provider.type === "anthropic") {
-        if (state.settings.streaming) await anthropicChat(provider, apiMessages, { ...opts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(accumulated); scrollToBottom(); });
+        if (state.settings.streaming) await anthropicChat(provider, apiMessages, { ...opts, stream: true }, streamPush);
         else accumulated = await anthropicChat(provider, apiMessages, { ...opts, stream: false }, null);
         if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
       } else {
@@ -8616,7 +8701,7 @@ ${text}</tr>
         // configured fallback without asking the user to switch providers. Any
         // partial text from the failed attempt is discarded first.
         const runOpenAI = async (p, msgs, callOpts) => {
-          if (state.settings.streaming) await openaiChat(p, msgs, { ...callOpts, stream: true }, (d) => { accumulated += d; contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated); scrollToBottom(); });
+          if (state.settings.streaming) await openaiChat(p, msgs, { ...callOpts, stream: true }, streamPush);
           else accumulated = await openaiChat(p, msgs, { ...callOpts, stream: false }, null);
           if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
         };
@@ -8638,6 +8723,9 @@ ${text}</tr>
           await runOpenAI(fb, remapSystemRuntime(apiMessages, fb, fbModel), { ...opts, model: fbModel });
         }
       }
+
+      if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
+      flushStream();
 
       // A 200 response with no text is still a failed answer. Showing an empty
       // assistant bubble would look like the app froze; surface the reason.
@@ -8847,6 +8935,130 @@ ${text}</tr>
     }
   }
 
+  // ---------- models.dev preset catalog ----------
+  // Live-updating provider preset source (the Moodiary approach): the whole
+  // catalog is fetched from models.dev/api.json, filtered to the API shapes
+  // this app speaks (OpenAI-compatible completions + Anthropic messages),
+  // cached on-device for a day, and refreshed manually on demand. Picking a
+  // preset only prefills the custom-provider form below (name/type/endpoint/
+  // models/vision flags) — keys stay in localStorage exactly as before.
+  const MODELSDEV_URL = "https://models.dev/api.json";
+  const MODELSDEV_CACHE_KEY = STORAGE_PREFIX + "modelsDevPresetsV1";
+  const MODELSDEV_TTL = 24 * 60 * 60 * 1000;
+  const MD_OPENAI_NPM = new Set(["@ai-sdk/openai", "@ai-sdk/openai-compatible", "@openrouter/ai-sdk-provider", "merge-gateway-ai-sdk-provider", "kiro-acp-ai-provider"]);
+  const MD_ANTHROPIC_NPM = new Set(["@ai-sdk/anthropic"]);
+  let MODELSDEV_PRESETS = [];
+  let _presetMeta = {};
+  function mdNormalizeBaseUrl(raw) {
+    let u = String(raw || "").trim();
+    while (u.endsWith("/")) u = u.slice(0, -1);
+    if (u.endsWith("/chat/completions")) u = u.slice(0, -"/chat/completions".length);
+    return u;
+  }
+  function mdRoute(npm, api) {
+    const baseUrl = mdNormalizeBaseUrl(api);
+    if (baseUrl.includes("${")) return null;
+    if (MD_ANTHROPIC_NPM.has(npm)) return { type: "anthropic", baseUrl: baseUrl || "https://api.anthropic.com/v1" };
+    if (!MD_OPENAI_NPM.has(npm)) return null;
+    if (!baseUrl && npm !== "@ai-sdk/openai") return null;
+    return { type: "openai", baseUrl: baseUrl || "https://api.openai.com/v1" };
+  }
+  function parseModelsDev(data) {
+    const out = [];
+    if (!data || typeof data !== "object") return out;
+    for (const [pid, p] of Object.entries(data)) {
+      if (!p || typeof p !== "object") continue;
+      const models = [];
+      for (const [mid, m] of Object.entries(p.models || {})) {
+        if (!m || typeof m !== "object") continue;
+        const ov = (m.provider && typeof m.provider === "object") ? m.provider : {};
+        const npm = typeof ov.npm === "string" && ov.npm ? ov.npm : p.npm;
+        const api = typeof ov.api === "string" && ov.api ? ov.api : p.api;
+        const route = mdRoute(npm, api);
+        if (!route) continue;
+        const modalities = (m.modalities && Array.isArray(m.modalities.input)) ? m.modalities.input : [];
+        models.push({
+          id: mid,
+          label: (typeof m.name === "string" && m.name.trim()) ? m.name.trim() : mid,
+          type: route.type,
+          baseUrl: route.baseUrl,
+          vision: modalities.includes("image"),
+          ctx: (m.limit && Number(m.limit.context)) || 0,
+          toolCall: m.tool_call === true,
+          reasoning: m.reasoning === true,
+        });
+      }
+      if (!models.length) continue;
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      out.push({ id: pid, name: (typeof p.name === "string" && p.name.trim()) ? p.name.trim() : pid, models });
+    }
+    out.sort((a, b) => a.name.localeCompare(b.name));
+    return out;
+  }
+  function loadModelsDevCache() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MODELSDEV_CACHE_KEY) || "null");
+      if (raw && Array.isArray(raw.presets) && raw.at && Date.now() - raw.at < MODELSDEV_TTL) return raw.presets;
+    } catch (e) {}
+    return null;
+  }
+  async function loadModelsDevPresets(force) {
+    if (!force) {
+      const cached = loadModelsDevCache();
+      if (cached) { MODELSDEV_PRESETS = cached; return cached; }
+    }
+    const res = await fetch(MODELSDEV_URL, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const presets = parseModelsDev(await res.json());
+    MODELSDEV_PRESETS = presets;
+    try { localStorage.setItem(MODELSDEV_CACHE_KEY, JSON.stringify({ at: Date.now(), presets })); } catch (e) {}
+    return presets;
+  }
+  function fillPresetSelect() {
+    const sel = $("#presetProvider");
+    if (!sel) return;
+    sel.innerHTML = "";
+    const ph = document.createElement("option");
+    ph.value = "";
+    ph.textContent = MODELSDEV_PRESETS.length ? ("Preset বেছে নিন (" + MODELSDEV_PRESETS.length + " providers)") : "Preset নেই — Refresh চাপুন";
+    sel.appendChild(ph);
+    MODELSDEV_PRESETS.forEach((p) => {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name + " (" + p.models.length + ")";
+      sel.appendChild(o);
+    });
+  }
+  async function refreshPresetSelect(force) {
+    const status = $("#presetStatus");
+    try {
+      await loadModelsDevPresets(force);
+      fillPresetSelect();
+      if (status) status.textContent = MODELSDEV_PRESETS.length + " preset providers · " +
+        MODELSDEV_PRESETS.reduce((n, p) => n + p.models.length, 0) +
+        " models (models.dev, cached on this device). Picking one fills the form below; you still add your own API key.";
+    } catch (e) {
+      if (status) status.textContent = "Preset catalog লোড হয়নি (" + ((e && e.message) || e) + ") — আবার Refresh চাপুন।";
+    }
+  }
+  function applyPreset(id) {
+    const preset = MODELSDEV_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    const first = preset.models[0] || {};
+    $("#cpName").value = preset.name;
+    $("#cpType").value = first.type === "anthropic" ? "anthropic" : "openai";
+    $("#cpEndpoint").value = first.baseUrl || "";
+    $("#cpModels").value = preset.models.map((m) => m.id).join(", ");
+    const ctxs = preset.models.map((m) => m.ctx).filter(Boolean);
+    $("#cpCtx").value = ctxs.length ? Math.max(...ctxs) : "";
+    const authSel = $("#cpAuth");
+    if (authSel) authSel.value = first.type === "anthropic" ? "x-api-key" : "bearer";
+    _presetMeta = {};
+    preset.models.forEach((m) => { _presetMeta[m.id] = m; });
+    const st = $("#cpStatus");
+    if (st) st.textContent = "✓ " + preset.name + " preset বসানো হয়েছে — API key দিয়ে Add provider চাপুন।";
+  }
+
   function renderProviderList() {  const list = $("#providerList");
     list.innerHTML = "";
     CUSTOM_PROVIDERS.forEach((cp, idx) => {
@@ -8935,6 +9147,14 @@ ${text}</tr>
         try { localStorage.setItem("tanzirai:persona", personaSelect.value || ""); } catch (e) {}
       });
     }
+    const presetSelect = $("#presetProvider");
+    if (presetSelect) {
+      presetSelect.addEventListener("change", () => applyPreset(presetSelect.value));
+      fillPresetSelect();
+      refreshPresetSelect(false).catch(() => {});
+    }
+    const presetRefreshBtn = $("#presetRefreshBtn");
+    if (presetRefreshBtn) presetRefreshBtn.addEventListener("click", () => refreshPresetSelect(true));
     $("#dismissUpdateBtn").addEventListener("click", () => {
       const version = (($("#updateVersion")?.textContent || "").replace(/^v/, "")) || updateDismissedVersion;
       if (isNativeApp() && nativeUpdate.busy) {
@@ -8969,7 +9189,7 @@ ${text}</tr>
       if (!name || !endpoint) { alert("Name and Base URL are required."); return; }
       const ctx = parseInt($("#cpCtx").value, 10) || 0;
       const models = $("#cpModels").value.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
-        .map((id) => ({ id, label: id, ...(ctx ? { ctx } : {}) }));
+        .map((id) => { const pm = _presetMeta[id]; return { id, label: (pm && pm.label) || id, ...((ctx || (pm && pm.ctx)) ? { ctx: ctx || pm.ctx } : {}), ...(pm && pm.vision ? { vision: true } : {}) }; });
       const cp = {
         id: "custom_" + Date.now().toString(36),
         label: name,

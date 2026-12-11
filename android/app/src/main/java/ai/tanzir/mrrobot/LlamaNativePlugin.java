@@ -63,6 +63,13 @@ public class LlamaNativePlugin extends Plugin {
     private static native void nativeFreeModel(long handle);
     private static native boolean nativeSaveState(long handle, String path);
     private static native boolean nativeRestoreState(long handle, String path);
+    private static native boolean nativeLoadVisionProjector(long handle, String mmprojPath);
+    private static native void nativeUnloadVisionProjector(long handle);
+    private static native boolean nativeHasVision(long handle);
+    private static native String nativeGenerateVision(long handle, String prompt, byte[] imageBytes, int maxTokens,
+                                                      float temperature, float topP, int topK,
+                                                      float repeatPenalty, int seed, TokenSink sink,
+                                                      ProgressSink progress);
     private static native void nativeStop(long handle);
     private static native String nativeGenerate(long handle, String prompt, int maxTokens,
                                                 float temperature, float topP, int topK,
@@ -714,6 +721,51 @@ public class LlamaNativePlugin extends Plugin {
         });
     }
 
+    // Vision projector (mmproj) lifecycle: loaded on demand for a resident
+    // model, freed on unload. Text-only models simply never load one.
+    @PluginMethod
+    public void loadVisionProjector(final PluginCall call) {
+        final String name = safeName(call.getString("name"));
+        final String mmproj = safeName(call.getString("mmproj"));
+        if (name.isEmpty() || mmproj.isEmpty()) {
+            call.reject("name and mmproj are required");
+            return;
+        }
+        call.setKeepAlive(true);
+        WORKER.execute(() -> {
+            Long handle = loadedHandles.get(name);
+            if (handle == null) {
+                call.reject("No model loaded: " + name);
+                return;
+            }
+            File proj = new File(modelsDir(), mmproj);
+            if (!proj.exists()) {
+                call.reject("Vision projector file not found: " + mmproj);
+                return;
+            }
+            boolean ready = false;
+            try { ready = nativeLoadVisionProjector(handle, proj.getAbsolutePath()); } catch (Throwable ignored) {}
+            JSObject ret = new JSObject();
+            ret.put("ready", ready);
+            ret.put("name", name);
+            ret.put("mmproj", mmproj);
+            if (ready) call.resolve(ret);
+            else call.reject("Vision projector could not be loaded");
+        });
+    }
+
+    @PluginMethod
+    public void unloadVisionProjector(final PluginCall call) {
+        final String name = safeName(call.getString("name"));
+        WORKER.execute(() -> {
+            Long handle = loadedHandles.get(name);
+            if (handle != null) {
+                try { nativeUnloadVisionProjector(handle); } catch (Throwable ignored) {}
+            }
+            call.resolve();
+        });
+    }
+
     private void unloadNow() {
         for (String name : new java.util.ArrayList<>(loadedHandles.keySet())) {
             unloadOne(name);
@@ -803,6 +855,129 @@ public class LlamaNativePlugin extends Plugin {
                 stopRequested.set(false);
             }
         });
+    }
+
+    // Multimodal generation: prompt must contain "%image%" where the photo
+    // belongs (native replaces it with mtmd's marker). Image arrives as a
+    // data URL; it is downscaled to <=1024px JPEG here so a 12 MP camera
+    // photo doesn't blow the token/RAM budget.
+    @PluginMethod
+    public void generateVision(final PluginCall call) {
+        final String namedModel = safeName(call.getString("name"));
+        if (!namedModel.isEmpty() && loadedHandles.containsKey(namedModel)) {
+            setActive(namedModel);
+        }
+        final String genModel = loadedModel;
+        final long handle = modelHandle;
+        if (handle == 0L) {
+            call.reject("No model loaded. Download and load a model first.");
+            return;
+        }
+        final String prompt = call.getString("prompt", "");
+        if (prompt == null || prompt.isEmpty()) {
+            call.reject("prompt is required");
+            return;
+        }
+        final String image = call.getString("image", "");
+        if (image == null || image.isEmpty()) {
+            call.reject("image is required");
+            return;
+        }
+        Integer tokensOpt = call.getInt("maxTokens", 512);
+        final int maxTokens = Math.max(1, Math.min(2048, tokensOpt == null ? 512 : tokensOpt));
+        Float tempOpt = call.getFloat("temperature", 0.7f);
+        final float temperature = clamp(tempOpt == null ? 0.7f : tempOpt, 0f, 2f);
+        Float topPOpt = call.getFloat("topP", 0.95f);
+        final float topP = clamp(topPOpt == null ? 0.95f : topPOpt, 0.01f, 1f);
+        Integer topKOpt = call.getInt("topK", 40);
+        final int topK = Math.max(1, Math.min(200, topKOpt == null ? 40 : topKOpt));
+        Float repOpt = call.getFloat("repeatPenalty", 1.1f);
+        final float repeatPenalty = clamp(repOpt == null ? 1.1f : repOpt, 1f, 2f);
+        Integer seedOpt = call.getInt("seed", -1);
+        final int seed = seedOpt == null ? -1 : seedOpt;
+        if (activeGenerate != null) {
+            call.reject("Already generating");
+            return;
+        }
+        stopRequested.set(false);
+        activeGenerate = call;
+        call.setKeepAlive(true);
+        WORKER.execute(() -> {
+            final byte[] jpeg = decodeImageToJpeg(image);
+            if (jpeg == null) {
+                activeGenerate = null;
+                call.reject("Could not decode image");
+                return;
+            }
+            final StringBuilder streamed = new StringBuilder();
+            final StringBuilder pending = new StringBuilder();
+            final long[] lastEmit = {0L};
+            final java.util.function.Consumer<Boolean> flush = (force) -> {
+                String chunk;
+                synchronized (pending) {
+                    if (pending.length() == 0) return;
+                    long now = System.currentTimeMillis();
+                    if (!force && now - lastEmit[0] < 45 && pending.length() < 24) return;
+                    chunk = pending.toString();
+                    pending.setLength(0);
+                    lastEmit[0] = now;
+                }
+                if (chunk.isEmpty()) return;
+                JSObject ev = new JSObject();
+                ev.put("text", chunk);
+                notifyListeners("token", ev);
+            };
+            try {
+                String text = nativeGenerateVision(handle, prompt, jpeg, maxTokens, temperature, topP, topK, repeatPenalty, seed, piece -> {
+                    if (piece == null || piece.isEmpty()) return;
+                    synchronized (streamed) { streamed.append(piece); }
+                    synchronized (pending) { pending.append(piece); }
+                    flush.accept(false);
+                }, (done, total) -> {
+                    JSObject ev = new JSObject();
+                    ev.put("done", done);
+                    ev.put("total", total);
+                    notifyListeners("progress", ev);
+                });
+                flush.accept(true);
+                // No KV snapshot for vision turns: image embeddings are not
+                // part of the text prefix model, and the next text turn
+                // starts from a cleared context anyway.
+                JSObject ret = new JSObject();
+                ret.put("text", text == null ? streamed.toString() : text);
+                ret.put("stopped", stopRequested.get());
+                ret.put("vision", true);
+                call.resolve(ret);
+            } catch (Throwable t) {
+                flush.accept(true);
+                String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+                call.reject("Vision generation failed: " + msg);
+            } finally {
+                activeGenerate = null;
+                stopRequested.set(false);
+            }
+        });
+    }
+
+    private static byte[] decodeImageToJpeg(String image) {
+        try {
+            String b64 = image;
+            int comma = b64.indexOf(',');
+            if (b64.startsWith("data:") && comma > 0) b64 = b64.substring(comma + 1);
+            byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+            if (bmp == null) return null;
+            int maxEdge = Math.max(bmp.getWidth(), bmp.getHeight());
+            if (maxEdge > 1024) {
+                float s = 1024f / maxEdge;
+                bmp = android.graphics.Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bmp.getWidth() * s)), Math.max(1, Math.round(bmp.getHeight() * s)), true);
+            }
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out);
+            return out.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static float clamp(float v, float lo, float hi) {

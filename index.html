@@ -382,6 +382,18 @@
       </div>
       <p class="muted">Add any OpenAI-compatible provider, or Anthropic. Keys are stored only in your browser's localStorage. <b>FLM</b> works without an API key. OpenCode Zen's free tier only works inside the OpenCode app, so it can't be added here.</p>
       <div id="providerList" class="provider-list"></div>
+      <div class="divider"><span>Preset providers (models.dev)</span></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="presetProvider">Preset</label>
+          <select id="presetProvider"><option value="">Loading presets…</option></select>
+        </div>
+        <div class="field">
+          <label aria-hidden="true">&nbsp;</label>
+          <button id="presetRefreshBtn" class="secondary-btn small" type="button">↻ Refresh catalog</button>
+        </div>
+      </div>
+      <p class="muted" id="presetStatus" style="margin:0 0 8px">Live catalog from models.dev (hundreds of providers, thousands of models), cached on this device. Picking a preset fills the form below — you still add your own API key.</p>
       <div class="divider"><span>Add custom provider</span></div>
       <div class="form-grid">
         <div class="field">
