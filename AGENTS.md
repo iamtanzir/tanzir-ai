@@ -95,6 +95,32 @@ platform's own runner — never one web wrapper pretending to be several:
   uploaded to the release. A release whose `downloads/` files are stale will
   offer Android users the old build.
 
+## Design workflow (Impeccable — permanent)
+
+Design work in this repo follows the Impeccable skill installed at
+`.opencode/skills/impeccable/` (Apache-2.0, pbakaus/impeccable). It is
+available to every future session in this project.
+
+- **Source of truth:** `PRODUCT.md` (product truth) and `DESIGN.md`
+  (incumbent visual system) at the repo root. Read both before any UI
+  change; keep them updated when the system changes.
+- **Before UI edits:** load the relevant playbook from
+  `.opencode/skills/impeccable/reference/` (craft-floor is mandatory
+  reading before editing UI) and design within the documented tokens —
+  accent-driven colour, Noto Sans Bengali first in every font stack,
+  glass recipes with perf-lite/reduced-motion off-ramps.
+- **After UI edits:** run the deterministic detector on changed files
+  (`.opencode/skills/impeccable/scripts/impeccable.cmd detect <files>`)
+  and fix findings before calling the work done; use `critique` for a
+  scored UX review and `audit` for accessibility/performance/responsive
+  checks on larger changes. Detector findings that are intentional brand
+  decisions (e.g. micro-labels, brand gradient) get an ignore comment or
+  `.impeccable/critique/ignore.md` entry with a reason — never silence
+  them wholesale.
+- **Deploy guardrail:** UI changes still ship through the normal channels
+  (web push → Pages, mobile/PC → release workflow); Impeccable changes
+  nothing about the hosting formula above.
+
 ## Hosting / deploy formula (fixed — verified 10 Dec 2026, do not break)
 
 Three independent channels; pushing code never auto-builds mobile/PC:
