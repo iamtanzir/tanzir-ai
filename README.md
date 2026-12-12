@@ -2,7 +2,7 @@
 
 <img src="./docs/banner.svg" alt="Mr.Robot by Tanzir — multi-provider AI chat console" width="100%" />
 
-# Mr.Robot by Tanzir
+# <img src="docs/icons/mrrobot-logo.svg" width="38" height="38" alt="" /> Mr.Robot by Tanzir
 
 **A multi-provider AI chat console — cyberpunk UI, Bengali-first, free by default.**
 বাংলা-প্রথম AI চ্যাট — ইন্টারনেট ছাড়া offline মডেলেও চলবে, key ছাড়াই শুরু করা যাবে।
