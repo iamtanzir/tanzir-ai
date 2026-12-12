@@ -67,8 +67,8 @@
     <circle cx="864" cy="352" r="6" fill="#f472b6"/>
     <text x="884" y="360" font-size="22" fill="#1e293b">Bengali-first</text>
     <text x="1172" y="360" font-size="20" fill="#64748b" text-anchor="end">script-perfect</text>
-    <rect x="848" y="404" width="324" height="54" rx="27" fill="#22d3ee"/>
-    <text x="1010" y="439" font-size="22" font-weight="800" fill="#04121a" text-anchor="middle">Works offline · no account</text>
+    <rect x="840" y="404" width="340" height="54" rx="27" fill="#22d3ee"/>
+    <text x="1010" y="438" font-size="20" font-weight="800" fill="#04121a" text-anchor="middle">Works offline · no account</text>
   </g>
 
   <!-- footer bar -->
