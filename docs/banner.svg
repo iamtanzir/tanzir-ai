@@ -44,7 +44,7 @@
     <text x="70" y="424" font-size="82" fill="#22d3ee">free &amp; private.</text>
   </g>
   <g font-family="Arial, sans-serif" font-size="25" fill="#9fb0cc">
-    <text x="74" y="492">38 providers · on-device GGUF models · Bengali-first —</text>
+    <text x="74" y="492">305+ providers · on-device GGUF models · Bengali-first —</text>
     <text x="74" y="530">no sign-up, no server, no tracking.</text>
   </g>
 
@@ -54,7 +54,7 @@
   </g>
   <g font-family="Arial, sans-serif">
     <circle cx="876" cy="140" r="40" fill="none" stroke="#22d3ee" stroke-width="5"/>
-    <text x="876" y="153" font-size="34" font-weight="800" fill="#0f172a" text-anchor="middle">38</text>
+    <text x="876" y="151" font-size="28" font-weight="800" fill="#0f172a" text-anchor="middle">305+</text>
     <text x="934" y="134" font-size="30" font-weight="800" fill="#0f172a">AI providers</text>
     <text x="934" y="164" font-size="19" fill="#64748b">online + offline, one chat</text>
     <line x1="848" y1="196" x2="1172" y2="196" stroke="#e2e8f0" stroke-width="1.5"/>
