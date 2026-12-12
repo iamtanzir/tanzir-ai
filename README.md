@@ -11,7 +11,7 @@
 [![Version](https://img.shields.io/github/v/release/iamtanzir/tanzir-ai?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![Released](https://img.shields.io/github/release-date-pre/iamtanzir/tanzir-ai?style=for-the-badge)](https://github.com/iamtanzir/tanzir-ai/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge)](./LICENSE)
-[![Providers](https://img.shields.io/badge/providers-38-f472b6?style=for-the-badge)](#-providers)
+[![Providers](https://img.shields.io/badge/providers-305%2B-f472b6?style=for-the-badge)](#-providers)
 [![PWA](https://img.shields.io/badge/PWA-installable-0ea5e9?style=for-the-badge)](#-platforms--downloads)
 
 [**🚀 Live App**](https://iamtanzir.github.io/tanzir-ai/) · [**📘 বাংলা সেটআপ গাইড**](./Mr.Robot%20by%20Tanzir_Chat_Setup_Guide_Bangla.docx) · [**🗒️ Changelog**](./CHANGELOG.md) · [**🐞 Report a bug**](https://github.com/iamtanzir/tanzir-ai/issues) · [**💖 Support the developer**](https://www.supportkori.com/tanzirahmed)
@@ -42,7 +42,7 @@ Source for any version can be browsed with the branch/tag switcher above. Releas
 <table>
   <tr>
     <td align="center" width="34%"><img src="./docs/screenshot-chat.png" alt="Chat with তানজীর" width="100%" /><br/><sub><b>Chat</b> — streaming Markdown replies</sub></td>
-    <td align="center" width="34%"><img src="./docs/screenshot-providers.png" alt="Providers & API keys" width="100%" /><br/><sub><b>Providers</b> — 38 built-in + custom</sub></td>
+    <td align="center" width="34%"><img src="./docs/screenshot-providers.png" alt="Providers & API keys" width="100%" /><br/><sub><b>Providers</b> — built-in + 305+ presets</sub></td>
     <td align="center" width="34%"><img src="./docs/screenshot-settings.png" alt="Settings" width="100%" /><br/><sub><b>Settings</b> — locked identity, temperature, streaming</sub></td>
   </tr>
 </table>
@@ -93,7 +93,7 @@ Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 
 ## 🔌 Providers
 
-38 built-in providers plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
+38 built-in providers, 305+ one-tap presets from the live models.dev catalog, plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
 
 - **No key needed:** FLM Free (default, auto-router over free gateways with failover), OVH AI Endpoints (anonymous free tier)
 - **Free with a free key:** OpenCode Zen*, Aion Labs, Google Gemini, Groq, Cerebras, SambaNova, NVIDIA NIM, Z.ai (GLM), Agnes AI, Hugging Face, Pollinations, OrcaRouter, Runcrate, BazaarLink, Plugsky, DeepInfra, Novita, Hyperbolic, AIML API
