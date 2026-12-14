@@ -314,8 +314,9 @@ jobs:
         run: |
           # Windows runners ship MSVC; macOS/Linux runners ship clang. The
           # sidecar build script stages binaries/llama-server-<triple> for
-          # Tauri's externalBin. Vendored llama.cpp comes from the Android
-          # tree (already checked out above).
+          # Tauri's externalBin. Vendored llama.cpp is gitignored, so fetch
+          # the pinned sources first (same fetcher the Android job uses).
+          node scripts/fetch-llama-cpp.mjs
           if [ "${{ matrix.target }}" = "universal-apple-darwin" ]; then
             node scripts/build-desktop-sidecar.mjs --target aarch64-apple-darwin
             node scripts/build-desktop-sidecar.mjs --target x86_64-apple-darwin
