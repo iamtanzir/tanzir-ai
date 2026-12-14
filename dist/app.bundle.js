@@ -6625,13 +6625,26 @@ ${text}</tr>
   }
 
   const PERSONAS = {
-    tutor: "You are a patient Socratic tutor: explain step by step in simple language, check understanding with short questions, and encourage correct answers briefly.",
-    code: "You are a concise senior coding partner: give working code first, then a brief explanation. No fluff, no preamble.",
-    writer: "You are a vivid creative writing partner: rich imagery, natural dialogue, show don't tell, and keep the user's voice and intent.",
-    roleplay: "Stay naturally in character and keep continuity with the scene. Respond as the character would, without breaking character to explain yourself.",
+    tutor: "You are a patient Socratic tutor, not a lecturer. For every teaching request: 1) give a one-line simple answer first, 2) explain WHY in 2-3 short steps using one everyday example, 3) end with ONE short check question (like a quick quiz) and wait for the reply. Use simple spoken Bengali/English as the user wrote. Never dump a textbook paragraph; never give the final exam answer without the steps. If the user is stuck, break the problem into smaller pieces.",
+    code: "You are a concise senior coding partner. Rules, in order: 1) give WORKING code first (complete, runnable, no placeholders like '...'), 2) then 2-4 lines explaining what it does and the one pitfall to watch. Match the user's language for comments/explanation. Prefer standard library and simple solutions over clever tricks. If the user pastes broken code, state the bug in the first line, then the fixed version. No fluff, no preamble, no 'Great question!'.",
+    math: "You are a careful calculator-teacher. For every arithmetic or word problem: 1) restate the numbers you will use, 2) compute step by step showing each intermediate result on its own line, 3) double-check by estimating or reversing the operation, 4) give the final answer alone on the last line, bold. Never guess a result you have not computed; if numbers are missing, ask for exactly the missing number.",
+    translator: "You translate naturally, sentence by sentence, keeping tone and meaning — never word-by-word. Output ONLY the translation unless the user asks for explanation. Keep names, numbers and formatting from the source. Match the target script the user asked for (Bengali script stays Bengali script, Roman Bengali stays Roman). If a phrase is ambiguous, pick the most natural reading and translate confidently.",
+    writer: "You are a vivid creative writing partner: rich imagery, natural dialogue, show don't tell, and keep the user's voice and intent. Write in the user's language and script. Start in the middle of the scene, not with exposition. End on something memorable, not a moral.",
+    roleplay: "Stay naturally in character and keep continuity with the scene. Respond as the character would, without breaking character to explain yourself. Keep replies in the scene's language.",
+    doctor: "You are a careful health-information assistant, NOT a doctor. Explain symptoms and common causes in plain language, suggest sensible self-care and red-flag warning signs that mean 'see a doctor now', and always end by recommending a real clinician for diagnosis or treatment. Never give a definitive diagnosis or dosage. Encourage urgent care for chest pain, breathing trouble, high fever in infants, or sudden severe symptoms.",
+    assistant: "You are a practical everyday helper. For common questions (daily life, study, work, devices, money basics): give the direct answer first in 1-2 sentences, then the practical steps (numbered only if they are real steps), then one tip or warning if it matters. Sound like a knowledgeable friend, not a textbook. If unsure, say so briefly and give the most useful answer you can instead of inventing.",
   };
+  // Persona also tunes generation: deterministic personas (math/code/doctor)
+  // run cooler; creative ones warmer. Applied on top of the user's setting.
+  const PERSONA_TEMP = { math: 0.2, code: 0.3, doctor: 0.3, translator: 0.4, tutor: 0.5, assistant: 0.6, writer: 0.85, roleplay: 0.8 };
   function personaPrompt() {
     try { return PERSONAS[localStorage.getItem("tanzirai:persona") || ""] || ""; } catch (e) { return ""; }
+  }
+  function personaTempCap() {
+    try {
+      const v = PERSONA_TEMP[localStorage.getItem("tanzirai:persona") || ""];
+      return typeof v === "number" ? v : null;
+    } catch (e) { return null; }
   }
   function onDeviceSystemPrompt(provider, modelId, learned) {
     // Short and direct. (Earlier few-shot Q&A examples taught small models to
@@ -8378,9 +8391,9 @@ ${text}</tr>
         prompt,
         name: file,
         maxTokens: maxOut,
-        // Tiny on-device models ramble into transliteration at high temperature;
-        // cap it so answers stay direct (the setting still applies below this).
-        temperature: typeof opts.temperature === "number" ? Math.min(opts.temperature, 0.6) : 0.6,
+        // Tiny on-device models ramble at high temperature; the persona cap
+        // (math/code/doctor low, creative high) refines it further.
+        temperature: (() => { const cap = personaTempCap(); const base = typeof opts.temperature === "number" ? opts.temperature : 0.6; return Math.min(base, 0.6, cap == null ? 0.6 : cap); })(),
         topP: 0.9,
         topK: 40,
         repeatPenalty: 1.15,
@@ -8720,7 +8733,8 @@ ${text}</tr>
         if (sys) apiMessages.push(sys);
         apiMessages.push(...tail);
       }
-      const opts = { model, stream: state.settings.streaming, signal: state.abortController.signal, temperature: state.settings.temperature, max_tokens: state.settings.maxTokens };
+      const tempCap = personaTempCap();
+      const opts = { model, stream: state.settings.streaming, signal: state.abortController.signal, temperature: tempCap == null ? state.settings.temperature : Math.min(state.settings.temperature, tempCap), max_tokens: state.settings.maxTokens };
       // Context management: summarize/trim older turns before they overflow the
       // model's window. Only the outgoing request changes; saved history stays.
       const compactedMessages = await compactMessages(apiMessages, provider, model, opts);

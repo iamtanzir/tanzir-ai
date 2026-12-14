@@ -48,6 +48,62 @@ the same rule.
   number is only for a new batch — the count must not grow because of one
   fix. (Learned 08 Dec 2026: a visual model-hub bug briefly got a same-day
   1.1.46 bump; it was undone and fixed inside v1.1.45 instead.)
+- **Big system changes DO get a new version (owner rule, 14 Dec 2026).**
+  New engine capabilities (vision, voice, sidecar), major behavior
+  changes (device tiers, persona system, preset catalog), or a batch
+  that materially changes how offline models run/feel = bump and ship
+  as the next version with one CHANGELOG entry and one tag. Small fixes
+  still ride the current version via same-tag clobber. When in doubt
+  between "fix" and "system change", ask which files/systems changed:
+  engine, hub logic, provider system or UX flow = version; copy, color,
+  typo, single URL = no bump.
+
+## Mistakes ledger (permanent — never repeat)
+
+Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
+
+- **JAVA_HOME does not persist across tool shells.** Every shell that
+  runs Gradle MUST set `$env:JAVA_HOME` + `$env:ANDROID_HOME` at the top
+  and verify `java.exe` exists first. Windows Temp wipes can delete the
+  JDK between sessions — if `java.exe` is missing, re-download Temurin 21
+  to `jdk21\jdk-21.0.13.1+2` (already set as a User env var as a floor).
+- **Incremental Gradle can silently pack stale web assets.** After any JS
+  change, prove freshness: unzip the built APK and grep the bundle for
+  the new symbol before committing `downloads/`. If missing → `gradlew
+  clean` rebuild. (Learned: tier code absent from a "successful" build.)
+- **GitHub asset uploads fail transiently** (HTTP2 body-length, 404).
+  Upload assets **one file per call with 3 retries + backoff**, then
+  verify the release asset count AND per-asset digests against
+  SHA256SUMS. Never batch-upload APK+AAB and trust exit codes alone.
+- **Release assets can partially disappear** (16/19 seen once). Always
+  end a release cycle with `gh release view --json assets` count check.
+- **Empty `APPLE_*` env vars are "configured" to Tauri** and break
+  codesign import. Unset every empty one before `tauri build`
+  (see release-all.yml).
+- **CSS `color-mix()` breaks pre-2023 WebViews** (whole background
+  invalid). Use translucent surface tokens instead.
+- **Strict CSP (`script-src 'self'`) blocks inline `<script>`.** The
+  pre-paint theme bootstrap must stay an external file (`theme-boot.js`).
+- **Hidden generation looks like a hang.** Reasoning models' `<think>`
+  text must stream as a dimmed preview with a live status label; the
+  preview callback must stay separate from the saved-answer callback
+  (mixing them corrupts history).
+- **Java 8 streams (`Stream.findFirst` etc.) crash below API 26**
+  (minSdk 24, no desugaring). Use plain loops.
+- **ML Kit OCR classes live at `vision.text.latin.*`**
+  (`TextRecognizerOptions`), not `vision.text.*`. Verify class paths
+  with `javap` against the cached AAR before compiling against them.
+- **PowerShell corrupts binary tar pipes.** Archive via
+  `scripts/package-release.mjs` (zip) or `git archive --format=zip`;
+  never pipe `git archive --format=tar` into `tar` through PowerShell.
+- **adb needs absolute APK paths** and a booted device: check
+  `sys.boot_completed` first; relative paths fail silently mid-chain.
+- **SVG logos clip at viewBox edges.** Always leave ≥6 units of margin
+  and verify a rendered screenshot at shipping size (banner 1200×630,
+  title logo ~38px) before committing geometry changes.
+- **Provider counts drift.** Built-in count (38) ≠ preset catalog count
+  (models.dev, 305+). Banner/README numbers must say which system they
+  mean; re-verify against the live catalog before printing a number.
 - Commit messages carry the change; they must not imply a version bump.
   Users see version changes only in GitHub tags/releases and in the app's
   update note when a release actually ships.
