@@ -109,6 +109,18 @@ Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
   carry a preset/catalog label, banner must show the full repo URL +
   platform row. Never print a count not derived from shipped code or a
   live source in the same session.
+- **Guards must survive deployment filters (Vercel, 14 Dec 2026).**
+  `.vercelignore` excludes `docs/`, so on Vercel `docs/banner.svg` is
+  absent and any build guard that unconditionally requires files
+  outside the deployed set fails the deployment (`npm run build`
+  exited 1) even though the same build passes locally and in CI.
+  Rules: every file a build guard reads must either be inside the
+  deployed set (never in an ignored `docs/`) or the guard must degrade
+  to a warning when the file/env is absent (`VERCEL` env, missing
+  file) while staying strict in a full checkout. Before adding a new
+  guard, simulate the Vercel upload (respect `.vercelignore`) and run
+  the build there. Same class of bug: guards reading `docs/`, git
+  history, or network in environments that lack them.
 - Commit messages carry the change; they must not imply a version bump.
   Users see version changes only in GitHub tags/releases and in the app's
   update note when a release actually ships.
