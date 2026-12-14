@@ -102,9 +102,12 @@ function findBuiltBinary(dir) {
 const built = findBuiltBinary(BUILD);
 if (!built) { console.error("✖ llama-server binary not found under " + BUILD); process.exit(1); }
 
+// Tauri appends "-<target-triple>" itself when resolving externalBin
+// ("binaries/llama-server" -> "llama-server-<triple>"[+.exe]), so stage
+// under the full per-target name here.
 const dest = path.join(BINARIES, `llama-server-${TARGET}${TARGET.includes("windows") ? ".exe" : ""}`);
 fs.copyFileSync(built, dest);
 const mb = (fs.statSync(dest).size / 1048576).toFixed(1);
 console.log(`✓ sidecar staged: ${dest} (${mb} MB)`);
-console.log("\nPaste into desktop/src-tauri/tauri.conf.json under bundle:");
-console.log(JSON.stringify({ externalBin: [`binaries/llama-server-${TARGET}`] }, null, 2));
+console.log("\nTauri externalBin (already set in tauri.conf.json):");
+console.log(JSON.stringify({ externalBin: ["binaries/llama-server"] }, null, 2));
