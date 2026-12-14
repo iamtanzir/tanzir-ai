@@ -93,7 +93,7 @@ Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 
 ## 🔌 Providers
 
-38 built-in providers, 305+ one-tap presets from the live models.dev catalog, plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
+39 built-in providers, 305+ one-tap presets from the live models.dev catalog, plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
 
 - **No key needed:** FLM Free (default, auto-router over free gateways with failover), OVH AI Endpoints (anonymous free tier)
 - **Free with a free key:** OpenCode Zen*, Aion Labs, Google Gemini, Groq, Cerebras, SambaNova, NVIDIA NIM, Z.ai (GLM), Agnes AI, Hugging Face, Pollinations, OrcaRouter, Runcrate, BazaarLink, Plugsky, DeepInfra, Novita, Hyperbolic, AIML API
