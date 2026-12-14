@@ -74,14 +74,26 @@ if (!isMsvc && process.platform !== "win32") common.push("-G", generator);
 console.log("▶ configure llama-server (" + TARGET + ", " + generator + ")");
 execFileSync(cmake, common, { stdio: "inherit" });
 console.log("▶ build llama-server");
-const buildArgs = ["--build", BUILD, "--config", "Release", "--target", "llama-server", "-j", "2"];
+const buildArgs = ["--build", BUILD, "--config", "Release", "--target", "llama-server", "-j", "4"];
 execFileSync(cmake, buildArgs, { stdio: "inherit" });
+console.log("▶ install llama-server (normalizes output path across generators)");
+execFileSync(cmake, ["--install", BUILD, "--config", "Release", "--prefix", path.join(BUILD, "install")], { stdio: "inherit" });
 
-const built = [
-  path.join(BUILD, "bin", "Release", exeName),
-  path.join(BUILD, "bin", exeName),
-  path.join(BUILD, exeName),
-].find((p) => fs.existsSync(p));
+function findBuiltBinary(dir) {
+  const hits = [];
+  const walk = (d) => {
+    if (!fs.existsSync(d)) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name === exeName || e.name === "llama-server") hits.push(p);
+    }
+  };
+  walk(dir);
+  return hits.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] || null;
+}
+
+const built = findBuiltBinary(path.join(BUILD, "install")) || findBuiltBinary(BUILD);
 if (!built) { console.error("✖ llama-server binary not found under " + BUILD); process.exit(1); }
 
 const dest = path.join(BINARIES, `llama-server-${TARGET}${TARGET.includes("windows") ? ".exe" : ""}`);

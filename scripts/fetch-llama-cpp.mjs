@@ -61,7 +61,9 @@ console.log("Extracting…");
 const tmp = path.join(cacheDir, "extract");
 fs.rmSync(tmp, { recursive: true, force: true });
 fs.mkdirSync(tmp, { recursive: true });
-execFileSync("tar", ["-xzf", tarball, "-C", tmp], { stdio: "inherit" });
+// Relative paths on purpose: Windows tar treats "D:\..." as a remote host
+// ("Cannot connect to D:") and fails. Run tar with cwd = cacheDir instead.
+execFileSync("tar", ["-xzf", path.basename(tarball), "-C", "extract"], { cwd: cacheDir, stdio: "inherit" });
 const inner = fs.readdirSync(tmp).find((n) => n.startsWith("llama.cpp-"));
 if (!inner) throw new Error("Unexpected archive layout");
 fs.rmSync(dest, { recursive: true, force: true });
