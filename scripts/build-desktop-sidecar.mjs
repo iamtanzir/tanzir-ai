@@ -76,8 +76,10 @@ execFileSync(cmake, common, { stdio: "inherit" });
 console.log("▶ build llama-server");
 const buildArgs = ["--build", BUILD, "--config", "Release", "--target", "llama-server", "-j", "4"];
 execFileSync(cmake, buildArgs, { stdio: "inherit" });
-console.log("▶ install llama-server (normalizes output path across generators)");
-execFileSync(cmake, ["--install", BUILD, "--config", "Release", "--prefix", path.join(BUILD, "install")], { stdio: "inherit" });
+// NOTE: do NOT run `cmake --install` here — with TOOLS=ON the install
+// rules also cover unbuilt bench/tool targets and fail the whole step
+// (run 49246111601). The recursive search below finds llama-server
+// wherever the generator puts it (VS: bin/Release, Ninja/Make: bin/).
 
 function findBuiltBinary(dir) {
   const hits = [];
@@ -93,7 +95,7 @@ function findBuiltBinary(dir) {
   return hits.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] || null;
 }
 
-const built = findBuiltBinary(path.join(BUILD, "install")) || findBuiltBinary(BUILD);
+const built = findBuiltBinary(BUILD);
 if (!built) { console.error("✖ llama-server binary not found under " + BUILD); process.exit(1); }
 
 const dest = path.join(BINARIES, `llama-server-${TARGET}${TARGET.includes("windows") ? ".exe" : ""}`);
