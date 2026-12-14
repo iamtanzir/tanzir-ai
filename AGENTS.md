@@ -101,9 +101,14 @@ Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
 - **SVG logos clip at viewBox edges.** Always leave ≥6 units of margin
   and verify a rendered screenshot at shipping size (banner 1200×630,
   title logo ~38px) before committing geometry changes.
-- **Provider counts drift.** Built-in count (38) ≠ preset catalog count
-  (models.dev, 305+). Banner/README numbers must say which system they
-  mean; re-verify against the live catalog before printing a number.
+- **Provider counts drift.** Built-in count (39, derived by parser) ≠
+  preset catalog count (models.dev, 305+, live). Banner/README numbers
+  must say which system they mean. Enforced by
+  `scripts/check-claims.js` in every `npm run build`: built-in count is
+  derived from `BUILTIN_PROVIDERS` in app.js, preset-sized numbers must
+  carry a preset/catalog label, banner must show the full repo URL +
+  platform row. Never print a count not derived from shipped code or a
+  live source in the same session.
 - Commit messages carry the change; they must not imply a version bump.
   Users see version changes only in GitHub tags/releases and in the app's
   update note when a release actually ships.
