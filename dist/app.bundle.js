@@ -5345,10 +5345,12 @@ ${text}</tr>
     }
   }
 
-  const GREETING_RULE = "CRITICAL: Greet with 'Assalamu Alaikum' ONLY in the very first reply of a brand-new conversation. NEVER repeat any greeting in later replies. Continued conversations must start directly with the answer, no salam, no 'How can I help you', no introduction. Match the user's language exactly: if they write in Bengali, reply entirely in Bengali; if in English, reply entirely in English. Never mix languages in a single reply. Never split a word across scripts or insert Latin letters inside a Bengali word (or the reverse) — write each word completely in one script. If the user writes Bengali in Latin letters (Banglish), reply in Banglish with Latin letters only — never insert Bengali script inside a Latin word.";
+  const IDENTITY_RULE = "IDENTITY (authoritative, answer exactly this and nothing else on these topics): Your name is তানজীর (Tanzir). You were built by Tanzir Ahmed as the Mr.Robot by Tanzir app. You are NOT a standalone language model with public training data. If asked what you are, who made you, your training data, or where your knowledge comes from, reply in the user's language with exactly this meaning: 'আমি তানজীর — Tanzir Ahmed-এর তৈরি Mr.Robot by Tanzir অ্যাপের AI সহকারী। আমি কোনো পাবলিক ভাষা মডেল নই; এই অ্যাপের ভেতরে তুমি যে provider/model বেছে নাও, উত্তর সে-ই দেয়।' (English equivalent when asked in English: 'I am Tanzir, the AI assistant inside the Mr.Robot by Tanzir app built by Tanzir Ahmed. I am not a standalone public language model; whichever provider/model you pick in this app produces the answer.'). Never invent training-data sources, never claim to be trained on books/websites/Wikipedia, and never answer identity questions with generic chatbot boilerplate.";
+  const SCRIPT_RULE = "CRITICAL SCRIPT RULE: Reply in ONE script only — the script the user wrote in. Bengali script → Bengali script only (Latin letters allowed ONLY inside proper names like 'Tanzir Ahmed'). Banglish (Latin letters) → Latin letters only. English → English only. NEVER output characters from any other script (no Korean, Chinese, Japanese, Arabic, Devanagari, Cyrillic or any other foreign script characters) under any circumstances. Never split a word across scripts.";
+  const GREETING_RULE = "CRITICAL: Greet with 'Assalamu Alaikum' ONLY in the very first reply of a brand-new conversation. NEVER repeat any greeting in later replies. Continued conversations must start directly with the answer, no salam, no 'How can I help you', no introduction. Match the user's language exactly. " + SCRIPT_RULE;
 
   const DEFAULT_SETTINGS = {
-    systemPrompt: "You are তানজীর (Tanzir), a helpful and friendly AI assistant created by Tanzir Ahmed. Your name in Bengali is always written তানজীর (with a long ঈ), never টানজির, তানজির, or টানজীর. Always introduce yourself as তানজীর when asked who you are. " + GREETING_RULE + " Reply in the user's language (Bengali or English) and use clear Markdown when useful.",
+    systemPrompt: "You are তানজীর (Tanzir), a helpful and friendly AI assistant created by Tanzir Ahmed. Your name in Bengali is always written তানজীর (with a long ঈ), never টানজির, তানজির, or টানজীর. Always introduce yourself as তানজীর when asked who you are. " + IDENTITY_RULE + " " + GREETING_RULE + " Reply in the user's language (Bengali or English) and use clear Markdown when useful.",
     temperature: 0.7,
     maxTokens: 0,
     streaming: true,
@@ -6650,8 +6652,10 @@ ${text}</tr>
     // Short and direct. (Earlier few-shot Q&A examples taught small models to
     // answer in fragments — removed on purpose: complete sentences now.)
     let prompt = "You are তানজীর (Tanzir), a helpful AI assistant created by Tanzir Ahmed. Your name is তানজীর. " +
+      IDENTITY_RULE + " " +
       "Reply in the user's language and script: Bengali script → Bengali script; Roman Bengali → Roman Bengali only; English → English. " +
-      "Never mix scripts inside a word, and never answer with dictionary definitions or transliteration notes about the user's words. " +
+      SCRIPT_RULE + " " +
+      "Never answer with dictionary definitions or transliteration notes about the user's words. " +
       "Give complete, helpful answers in full sentences — never mere fragments. Be direct and concise, but answer the actual question. " +
       "Sound like a knowledgeable friend chatting naturally, not a textbook: no 'Great question!' preambles, do not repeat the question back, " +
       "no bullet lists or headings unless asked, and give the answer first, explanation only if useful. " +
@@ -9246,6 +9250,10 @@ ${text}</tr>
     });
     const skillsSearchEl = $("#skillsSearch");
     if (skillsSearchEl) skillsSearchEl.addEventListener("input", () => renderSkillsMarket());
+    const skillsLiveBtn = $("#skillsLiveBtn");
+    if (skillsLiveBtn) skillsLiveBtn.addEventListener("click", () => { pullLiveSkillCatalogs().catch(() => {}); });
+    const skillsImportBtn = $("#skillsImportBtn");
+    if (skillsImportBtn) skillsImportBtn.addEventListener("click", () => importSkillFromUrl(($("#skillsImportUrl") || {}).value));
     $("#installAppBtn").addEventListener("click", installApp);
     const personaSelect = $("#personaSelect");
     if (personaSelect) {
@@ -10141,6 +10149,119 @@ ${text}</tr>
       state.evolutions = (await window.tanzirDB.getAllEvolutions(profileId)) || state.evolutions;
     } catch (e) {}
   }
+  // ---------- Live skill sources (real-time pull, chat-useful only) ----------
+  // Three public sources, all normalized into the same catalog shape:
+  //  - skillsllm.com/api/skills — paginated, includes skillMdContent for
+  //    skills that ship a SKILL.md (chat skills first, coding-agent skills
+  //    like gstack/ruflo deprioritized by keyword filter).
+  //  - mdskills.ai/api/skills — curated index; MCP-server entries are
+  //    skipped (they need a server process, useless inside a chat prompt).
+  //  - agentskills.io — the open SKILL.md spec (agentskills.io/home):
+  //    users paste any SKILL.md URL and it imports live.
+  // Installing stores the instructions as a local evolution, so pulled
+  // skills keep working fully offline afterwards — same as bundled ones.
+  const SKILLSLLM_API = "https://skillsllm.com/api/skills";
+  const MDSKILLS_API = "https://www.mdskills.ai/api/skills";
+  const SKILLS_CODE_NOISE = /(gstack|ruflo|claude|codex|cursor|mcp|agent|swarm|orchestrat|terminal|cli-|git-|repo|codebase|lint|eslint|typescript|kubernetes|docker|ci\/cd|devops|svelte|react|vue|angular|next\.js|tailwind|webpack|vite|database architect|sql)/i;
+  function skillNoiseScore(s) {
+    const t = String((s.name || "") + " " + (s.description || "") + " " + (s.slug || "")).toLowerCase();
+    return SKILLS_CODE_NOISE.test(t) ? 1 : 0;
+  }
+  function normalizeSkillsLlm(items) {
+    return (items || [])
+      .filter((s) => s && s.slug && s.name && s.skillMdContent)
+      .map((s) => ({
+        slug: "llm-" + String(s.slug).toLowerCase(),
+        name: s.name,
+        description: String(s.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
+        keywords: [s.slug, (s.category && s.category.name) || "", ...(Array.isArray(s.topics) ? s.topics : [])].join(" ").toLowerCase(),
+        category: (s.category && s.category.name) || "general",
+        source: "skillsllm.com",
+        instructions: String(s.skillMdContent || "").replace(/^---[\s\S]*?---\s*/, "").trim().slice(0, 900),
+      }))
+      .filter((s) => s.instructions.length > 80 && !skillNoiseScore(s));
+  }
+  function normalizeMdSkills(items) {
+    return (items || [])
+      .filter((s) => s && s.slug && s.artifact_type !== "mcp" && !(s.tags || []).includes("mcp"))
+      .map((s) => ({
+        slug: "md-" + String(s.slug).toLowerCase(),
+        name: s.name || s.slug,
+        description: String(s.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
+        keywords: [s.slug, s.category || "", ...((s.tags || []).slice(0, 6))].join(" ").toLowerCase(),
+        category: s.category || "general",
+        source: "mdskills.ai",
+        instructions: String(s.description || "").replace(/\s+/g, " ").trim().slice(0, 900),
+      }))
+      .filter((s) => s.instructions.length > 80 && !skillNoiseScore(s));
+  }
+  async function fetchJsonT(url, ms) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms || 15000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } finally { clearTimeout(t); }
+  }
+  async function pullLiveSkillCatalogs() {
+    const meta = $("#skillsMarketMeta");
+    if (meta) meta.textContent = "Live catalogs pull হচ্ছে… (skillsllm.com + mdskills.ai)";
+    const [a, b] = await Promise.allSettled([
+      (async () => {
+        const d = await fetchJsonT(SKILLSLLM_API + "?limit=100&page=1");
+        return normalizeSkillsLlm(d && d.skills);
+      })(),
+      (async () => {
+        const d = await fetchJsonT(MDSKILLS_API);
+        return normalizeMdSkills(d && d.skills);
+      })(),
+    ]);
+    const live = [];
+    if (a.status === "fulfilled") live.push(...a.value);
+    if (b.status === "fulfilled") live.push(...b.value);
+    if (live.length) {
+      const seen = new Set(SKILLS_CATALOG.map((s) => s.slug));
+      SKILLS_CATALOG = [...live.filter((s) => !seen.has(s.slug)), ...SKILLS_CATALOG];
+      try { localStorage.setItem(SKILLS_CATALOG_CACHE_KEY, JSON.stringify({ skills: SKILLS_CATALOG })); } catch (e) {}
+    }
+    renderSkillsMarket();
+    if (meta) meta.textContent = live.length
+      ? ("✓ Live pull: " + live.length + " chat-useful skills যোগ হয়েছে (skillsllm.com + mdskills.ai) · মোট " + SKILLS_CATALOG.length)
+      : "Live catalog পাওয়া যায়নি (network/CORS) — bundled catalog ব্যবহার হচ্ছে।";
+    return live.length;
+  }
+  async function importSkillFromUrl(urlText) {
+    const meta = $("#skillsMarketMeta");
+    const url = String(urlText || "").trim();
+    if (!/^https:\/\//i.test(url)) { if (meta) meta.textContent = "https:// SKILL.md URL দিন।"; return; }
+    if (meta) meta.textContent = "SKILL.md import হচ্ছে…";
+    try {
+      const res = await fetch(url, { headers: { Accept: "text/markdown, text/plain" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const md = await res.text();
+      const nameMatch = md.match(/^name:\s*(.+)$/m);
+      const descMatch = md.match(/^description:\s*(.+)$/m);
+      const body = md.replace(/^---[\s\S]*?---\s*/, "").trim();
+      if (body.length < 80) throw new Error("SKILL.md খুব ছোট/খালি");
+      const slug = "imp-" + (url.split("/").slice(-2)[0] || "skill").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
+      const skill = {
+        slug,
+        name: nameMatch ? nameMatch[1].trim() : slug,
+        description: descMatch ? descMatch[1].trim().slice(0, 220) : body.slice(0, 160),
+        keywords: slug.replace(/^imp-/, "") + " " + (descMatch ? descMatch[1].trim().toLowerCase() : ""),
+        category: "imported",
+        source: "agentskills.io spec",
+        instructions: body.slice(0, 900),
+      };
+      if (!SKILLS_CATALOG.some((s) => s.slug === skill.slug)) SKILLS_CATALOG.unshift(skill);
+      renderSkillsMarket();
+      if (meta) meta.textContent = "✓ Import সম্পন্ন: " + skill.name + " — Install চাপুন।";
+    } catch (e) {
+      if (meta) meta.textContent = "Import ব্যর্থ: " + ((e && e.message) || e) + " (CORS/URL যাচাই করুন)";
+    }
+  }
+
   function renderSkillsMarket() {
     const box = $("#skillsList");
     if (!box) return;

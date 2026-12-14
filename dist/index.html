@@ -340,6 +340,11 @@
       <div class="divider"><span>🧩 Skills Marketplace</span></div>
       <p class="muted" style="margin:0 0 8px">একটা skill install করলেই সংশ্লিষ্ট প্রশ্নে model সেটা নিজে থেকে ব্যবহার করবে — offline-এও। শুধু match হওয়া skill-ই prompt-এ যায়, তাই উত্তর দ্রুত থাকে। Catalog online থেকে প্রতিদিন update হয়।</p>
       <input id="skillsSearch" class="conn-input conn-search" type="search" placeholder="Search skills… (যেমন pdf, writing, seo)" autocomplete="off" />
+      <div class="conn-controls" style="margin-top:8px">
+        <button class="secondary-btn small" id="skillsLiveBtn" type="button">🌐 Live catalogs থেকে pull করুন</button>
+        <button class="secondary-btn small" id="skillsImportBtn" type="button">📥 SKILL.md import</button>
+      </div>
+      <input id="skillsImportUrl" class="conn-input" type="url" placeholder="SKILL.md URL (https://…/SKILL.md) — agentskills.io ফরম্যাট অনুযায়ী" style="margin-top:8px" />
       <div id="skillsList" class="connection-list"></div>
       <div id="skillsMarketMeta" class="muted" style="margin-top:6px"></div>
       <!-- Token stats (AI options) -->

@@ -4510,6 +4510,10 @@ function wireEvents() {
   });
   const skillsSearchEl = $("#skillsSearch");
   if (skillsSearchEl) skillsSearchEl.addEventListener("input", () => renderSkillsMarket());
+  const skillsLiveBtn = $("#skillsLiveBtn");
+  if (skillsLiveBtn) skillsLiveBtn.addEventListener("click", () => { pullLiveSkillCatalogs().catch(() => {}); });
+  const skillsImportBtn = $("#skillsImportBtn");
+  if (skillsImportBtn) skillsImportBtn.addEventListener("click", () => importSkillFromUrl(($("#skillsImportUrl") || {}).value));
   $("#installAppBtn").addEventListener("click", installApp);
   const personaSelect = $("#personaSelect");
   if (personaSelect) {
@@ -5405,6 +5409,119 @@ async function refreshEvolutionsFromDb() {
     state.evolutions = (await window.tanzirDB.getAllEvolutions(profileId)) || state.evolutions;
   } catch (e) {}
 }
+// ---------- Live skill sources (real-time pull, chat-useful only) ----------
+// Three public sources, all normalized into the same catalog shape:
+//  - skillsllm.com/api/skills — paginated, includes skillMdContent for
+//    skills that ship a SKILL.md (chat skills first, coding-agent skills
+//    like gstack/ruflo deprioritized by keyword filter).
+//  - mdskills.ai/api/skills — curated index; MCP-server entries are
+//    skipped (they need a server process, useless inside a chat prompt).
+//  - agentskills.io — the open SKILL.md spec (agentskills.io/home):
+//    users paste any SKILL.md URL and it imports live.
+// Installing stores the instructions as a local evolution, so pulled
+// skills keep working fully offline afterwards — same as bundled ones.
+const SKILLSLLM_API = "https://skillsllm.com/api/skills";
+const MDSKILLS_API = "https://www.mdskills.ai/api/skills";
+const SKILLS_CODE_NOISE = /(gstack|ruflo|claude|codex|cursor|mcp|agent|swarm|orchestrat|terminal|cli-|git-|repo|codebase|lint|eslint|typescript|kubernetes|docker|ci\/cd|devops|svelte|react|vue|angular|next\.js|tailwind|webpack|vite|database architect|sql)/i;
+function skillNoiseScore(s) {
+  const t = String((s.name || "") + " " + (s.description || "") + " " + (s.slug || "")).toLowerCase();
+  return SKILLS_CODE_NOISE.test(t) ? 1 : 0;
+}
+function normalizeSkillsLlm(items) {
+  return (items || [])
+    .filter((s) => s && s.slug && s.name && s.skillMdContent)
+    .map((s) => ({
+      slug: "llm-" + String(s.slug).toLowerCase(),
+      name: s.name,
+      description: String(s.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
+      keywords: [s.slug, (s.category && s.category.name) || "", ...(Array.isArray(s.topics) ? s.topics : [])].join(" ").toLowerCase(),
+      category: (s.category && s.category.name) || "general",
+      source: "skillsllm.com",
+      instructions: String(s.skillMdContent || "").replace(/^---[\s\S]*?---\s*/, "").trim().slice(0, 900),
+    }))
+    .filter((s) => s.instructions.length > 80 && !skillNoiseScore(s));
+}
+function normalizeMdSkills(items) {
+  return (items || [])
+    .filter((s) => s && s.slug && s.artifact_type !== "mcp" && !(s.tags || []).includes("mcp"))
+    .map((s) => ({
+      slug: "md-" + String(s.slug).toLowerCase(),
+      name: s.name || s.slug,
+      description: String(s.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
+      keywords: [s.slug, s.category || "", ...((s.tags || []).slice(0, 6))].join(" ").toLowerCase(),
+      category: s.category || "general",
+      source: "mdskills.ai",
+      instructions: String(s.description || "").replace(/\s+/g, " ").trim().slice(0, 900),
+    }))
+    .filter((s) => s.instructions.length > 80 && !skillNoiseScore(s));
+}
+async function fetchJsonT(url, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms || 15000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+async function pullLiveSkillCatalogs() {
+  const meta = $("#skillsMarketMeta");
+  if (meta) meta.textContent = "Live catalogs pull হচ্ছে… (skillsllm.com + mdskills.ai)";
+  const [a, b] = await Promise.allSettled([
+    (async () => {
+      const d = await fetchJsonT(SKILLSLLM_API + "?limit=100&page=1");
+      return normalizeSkillsLlm(d && d.skills);
+    })(),
+    (async () => {
+      const d = await fetchJsonT(MDSKILLS_API);
+      return normalizeMdSkills(d && d.skills);
+    })(),
+  ]);
+  const live = [];
+  if (a.status === "fulfilled") live.push(...a.value);
+  if (b.status === "fulfilled") live.push(...b.value);
+  if (live.length) {
+    const seen = new Set(SKILLS_CATALOG.map((s) => s.slug));
+    SKILLS_CATALOG = [...live.filter((s) => !seen.has(s.slug)), ...SKILLS_CATALOG];
+    try { localStorage.setItem(SKILLS_CATALOG_CACHE_KEY, JSON.stringify({ skills: SKILLS_CATALOG })); } catch (e) {}
+  }
+  renderSkillsMarket();
+  if (meta) meta.textContent = live.length
+    ? ("✓ Live pull: " + live.length + " chat-useful skills যোগ হয়েছে (skillsllm.com + mdskills.ai) · মোট " + SKILLS_CATALOG.length)
+    : "Live catalog পাওয়া যায়নি (network/CORS) — bundled catalog ব্যবহার হচ্ছে।";
+  return live.length;
+}
+async function importSkillFromUrl(urlText) {
+  const meta = $("#skillsMarketMeta");
+  const url = String(urlText || "").trim();
+  if (!/^https:\/\//i.test(url)) { if (meta) meta.textContent = "https:// SKILL.md URL দিন।"; return; }
+  if (meta) meta.textContent = "SKILL.md import হচ্ছে…";
+  try {
+    const res = await fetch(url, { headers: { Accept: "text/markdown, text/plain" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const md = await res.text();
+    const nameMatch = md.match(/^name:\s*(.+)$/m);
+    const descMatch = md.match(/^description:\s*(.+)$/m);
+    const body = md.replace(/^---[\s\S]*?---\s*/, "").trim();
+    if (body.length < 80) throw new Error("SKILL.md খুব ছোট/খালি");
+    const slug = "imp-" + (url.split("/").slice(-2)[0] || "skill").toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
+    const skill = {
+      slug,
+      name: nameMatch ? nameMatch[1].trim() : slug,
+      description: descMatch ? descMatch[1].trim().slice(0, 220) : body.slice(0, 160),
+      keywords: slug.replace(/^imp-/, "") + " " + (descMatch ? descMatch[1].trim().toLowerCase() : ""),
+      category: "imported",
+      source: "agentskills.io spec",
+      instructions: body.slice(0, 900),
+    };
+    if (!SKILLS_CATALOG.some((s) => s.slug === skill.slug)) SKILLS_CATALOG.unshift(skill);
+    renderSkillsMarket();
+    if (meta) meta.textContent = "✓ Import সম্পন্ন: " + skill.name + " — Install চাপুন।";
+  } catch (e) {
+    if (meta) meta.textContent = "Import ব্যর্থ: " + ((e && e.message) || e) + " (CORS/URL যাচাই করুন)";
+  }
+}
+
 function renderSkillsMarket() {
   const box = $("#skillsList");
   if (!box) return;
