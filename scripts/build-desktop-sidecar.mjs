@@ -47,9 +47,13 @@ function findCMake() {
 }
 
 const cmake = findCMake();
-const isMsvc = TARGET.includes("msvc") || process.platform === "win32";
-const generator = isMsvc ? "Visual Studio 17 2022" : "Ninja";
-const exeName = "llama-server.exe"; // MSVC/MinGW both emit .exe on Windows
+// Windows: let CMake pick the installed VS generator (windows-latest
+// ships VS 18/2026, whose name differs from "17 2022" — hardcoding it
+// made configure fail with "could not find any instance"). Ninja works
+// everywhere a compiler exists; the MSVC env comes from the runner.
+const isWin = process.platform === "win32";
+const generator = isWin ? null : "Ninja";
+const exeName = process.platform === "win32" ? "llama-server.exe" : "llama-server";
 
 fs.mkdirSync(BUILD, { recursive: true });
 fs.mkdirSync(BINARIES, { recursive: true });
@@ -68,8 +72,8 @@ const common = [
   "-DGGML_NATIVE=ON",
   "-DCMAKE_INSTALL_PREFIX=" + path.join(BUILD, "install"),
 ];
-if (isMsvc) common.push("-G", generator, "-A", "x64");
-if (!isMsvc && process.platform !== "win32") common.push("-G", generator);
+if (generator) common.push("-G", generator);
+if (isWin) common.push("-A", "x64");
 
 console.log("▶ configure llama-server (" + TARGET + ", " + generator + ")");
 execFileSync(cmake, common, { stdio: "inherit" });
