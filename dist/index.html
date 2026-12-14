@@ -316,6 +316,22 @@
       <p class="muted" style="margin:0 0 8px">ডেস্কটপ/ল্যাপটপে Hugging Face-এর জনপ্রিয় GGUF মডেলের তালিকা। ব্রাউজারের WebLLM আলাদা ফরম্যাট চালে, তাই মডেল পেজ খুলে llama.cpp / LM Studio / Ollama দিয়ে চালান।</p>
       <div id="hfPcList" class="connection-list"></div>
       </div><!-- /#webgpuOfflineBlock -->
+      <!-- PC desktop app only: bundled llama-server sidecar (Tauri). GGUF
+           models live in the app-data folder and stream from disk (mmap),
+           so large MoE models work without fitting entirely in RAM. -->
+      <div id="pcOfflineBlock" style="display:none">
+        <div class="divider"><span>⚡ Offline AI (PC — built-in llama.cpp)</span></div>
+        <p class="muted" style="margin:0 0 8px">ডেস্কটপ অ্যাপের ভেতরেই llama.cpp server আছে — GGUF মডেল SSD থেকে stream করে চলে, তাই বড় MoE মডেলও RAM-এ পুরোটা না ধরলেও চলবে। মডেল একবার ডাউনলোড করুন, তারপর ইন্টারনেট ছাড়াই চ্যাট করুন।</p>
+        <div id="pcHubStatus" class="muted" style="margin:0 0 8px"></div>
+        <div id="pcHubList" class="connection-list"></div>
+        <div class="conn-controls" style="margin-top:10px">
+          <button class="secondary-btn small" id="pcRefreshBtn" type="button">↻ Refresh</button>
+          <button class="secondary-btn small" id="pcImportBtn" type="button">📂 মডেল ফোল্ডার দেখুন</button>
+        </div>
+        <div id="pcProgressText" class="muted" style="margin-top:6px"></div>
+        <input id="pcModelUrl" class="conn-input" type="url" placeholder="অথবা GGUF ডাউনলোড URL (https://…gguf) — সরাসরি যোগ করুন" style="margin-top:8px" />
+        <button class="secondary-btn small" id="pcDownloadUrlBtn" type="button" style="margin-top:6px">⬇ URL থেকে ডাউনলোড</button>
+      </div>
       <!-- Skills Marketplace: installable skills (bundled catalog + daily online sync) -->
       <div class="divider"><span>🧩 Skills Marketplace</span></div>
       <p class="muted" style="margin:0 0 8px">একটা skill install করলেই সংশ্লিষ্ট প্রশ্নে model সেটা নিজে থেকে ব্যবহার করবে — offline-এও। শুধু match হওয়া skill-ই prompt-এ যায়, তাই উত্তর দ্রুত থাকে। Catalog online থেকে প্রতিদিন update হয়।</p>

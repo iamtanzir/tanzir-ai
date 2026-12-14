@@ -4875,6 +4875,14 @@ ${text}</tr>
       endpoint:"http://localhost:1234/v1/chat/completions",
       hint:"Run LM Studio local server",
       models:[]},
+    // Desktop app only: the bundled llama-server sidecar (Tauri). Models are
+    // GGUF files in the app-data folder; llama.cpp mmaps them, so large MoE
+    // models stream experts from disk instead of needing everything in RAM.
+    // Registered dynamically in allProviders() when the Tauri bridge exists.
+    pcnative: { id:"pcnative", label:"Offline AI (PC, built-in llama.cpp)", type:"openai", needsKey:false, auth:"none",
+      endpoint:"http://127.0.0.1:18765/v1/chat/completions",
+      hint:"Desktop app: Settings → Offline AI (PC) থেকে GGUF ডাউনলোড করে Use করুন। ইন্টারনেট ছাড়াই চলে।",
+      models:[]},
     laya: { id:"laya", label:"Laya Decision (local)", type:"openai", needsKey:false, auth:"none",
       endpoint:"http://127.0.0.1:8765/v1/chat/completions",
       // This local service returns one JSON document even when asked to stream.
@@ -4999,6 +5007,13 @@ ${text}</tr>
     } else {
       // The offline provider only lists models actually downloaded on this device.
       map.offline = { ...map.offline, models: offlineModelList() };
+    }
+    if (isDesktopApp()) {
+      // Bundled llama-server over loopback. The model list mirrors the GGUF
+      // files in the app-data folder (refreshed by refreshPcModels()).
+      map.pcnative = { ...map.pcnative, models: pcModelList() };
+    } else {
+      delete map.pcnative;
     }
     CUSTOM_PROVIDERS.forEach((cp) => { map[cp.id] = cp; });
     return map;
@@ -7533,7 +7548,22 @@ ${text}</tr>
   }
   function nativeCtxFor(file) {
     const meta = nativeCatalogFor(file);
-    return (meta && meta.ctx) || 2048;
+    const base = (meta && meta.ctx) || 2048;
+    return Math.min(base, nativeDeviceProfile().ctxCap);
+  }
+  // Device tiers for the native engine. A 4 GB phone with a weak SoC gets a
+  // different budget than a 12 GB flagship: shorter context, smaller batch,
+  // fewer threads, single-resident eviction — small models stay usable
+  // instead of OOM-killing the app or crawling through thermal throttling.
+  function nativeDeviceProfile() {
+    const total = Number(NATIVE_INFO && NATIVE_INFO.totalRamMb) || 0;
+    if (total > 0 && total <= 4096) return { tier: "tiny", ctxCap: 1024, batch: 128, threads: 2, label: "4 GB মোড" };
+    if (total > 0 && total <= 6144) return { tier: "compact", ctxCap: 2048, batch: 256, threads: 4, label: "6 GB মোড" };
+    return { tier: "full", ctxCap: 8192, batch: 512, threads: 8, label: "" };
+  }
+  function nativeLoadOpts(file) {
+    const p = nativeDeviceProfile();
+    return { name: file, nCtx: nativeCtxFor(file), nThreads: p.threads, nBatch: p.batch };
   }
   function nativeFamilyFor(file) {
     // Only the prompt format matters here; the stop tokens are detected by the
@@ -7682,6 +7712,7 @@ ${text}</tr>
     const plugin = nativeLlamaPlugin();
     if (!plugin) return;
     const info = NATIVE_INFO || {};
+    const profile = nativeDeviceProfile();
     const status = $("#nativeHubStatus");
     if (status) {
       const ram = Number(info.totalRamMb) || 0;
@@ -7689,7 +7720,8 @@ ${text}</tr>
       const hf = NATIVE_HF_CATALOG.length ? NATIVE_HF_CATALOG.length + " HF models" : (_hfCatalogLoading ? "loading HF models…" : "HF list unavailable");
       status.textContent = "Engine ready · " + (info.abi || "arm64") + (ram ? " · RAM " + Math.round(ram / 1024) + " GB" : "") + (cores ? " · " + cores + " cores" : "") + (Number(info.availMemMb) ? " · free " + (Math.round(info.availMemMb / 102.4) / 10) + " GB" : "") + " · " + hf +
         (info.loadedModel ? " · loaded: " + nativeFileLabel(info.loadedModel) : "") +
-        (Array.isArray(info.loadedModels) && info.loadedModels.length > 1 ? " (+" + (info.loadedModels.length - 1) + " in RAM)" : "");
+        (Array.isArray(info.loadedModels) && info.loadedModels.length > 1 ? " (+" + (info.loadedModels.length - 1) + " in RAM)" : "") +
+        (profile.label ? " · " + profile.label : "");
     }
     updateNativeStorage();
     const query = String(($("#nativeSearch") && $("#nativeSearch").value) || "").trim().toLowerCase();
@@ -7698,8 +7730,20 @@ ${text}</tr>
       || String(m.file).toLowerCase().includes(query)
       || String(m.label).toLowerCase().includes(query)
       || String(m.repo || "").toLowerCase().includes(query);
-    const downloaded = all.filter((m) => NATIVE_MODELS[m.file] && matches(m));
-    const available = all.filter((m) => !NATIVE_MODELS[m.file] && matches(m)).slice(0, 30);
+    // Device-fit sections: on a small-RAM phone only models that truly fit
+    // are offered for download; everything else lands in a locked section
+    // (already-downloaded files stay usable/delete-able). Advisory before,
+    // hard filter now — a 4 GB phone should never even see a 7B download.
+    const fitOf = (m) => {
+      if (!ram) return "fit";
+      if (!m.minRamMb) return "fit";
+      return m.minRamMb <= ram * 0.9 ? "fit" : "big";
+    };
+    const downloadedAll = all.filter((m) => NATIVE_MODELS[m.file] && matches(m));
+    const downloaded = downloadedAll;
+    const availAll = all.filter((m) => !NATIVE_MODELS[m.file] && matches(m));
+    const available = availAll.filter((m) => fitOf(m) === "fit").slice(0, 30);
+    const tooBigList = availAll.filter((m) => fitOf(m) === "big").slice(0, 30);
     const extras = Object.keys(NATIVE_MODELS).filter((f) => !nativeCatalogFor(f) && (!query || f.toLowerCase().includes(query)));
     box.innerHTML = "";
     const section = (title) => {
@@ -7777,7 +7821,7 @@ ${text}</tr>
       if (!downloaded.length) section("Downloaded");
       extras.forEach((file) => card({ file, bytes: NATIVE_MODELS[file].bytes || 0, ramMb: Math.round((NATIVE_MODELS[file].bytes || 0) / 1048576), minRamMb: 0, quant: "", repo: "" }));
     }
-    section(query ? "Search results" : "Available");
+    section(query ? "Search results" : ("Available — এই ডিভাইসের জন্য" + (profile.label ? " · " + profile.label : "")));
     if (!available.length) {
       const empty = document.createElement("div");
       empty.className = "muted";
@@ -7785,6 +7829,27 @@ ${text}</tr>
       box.appendChild(empty);
     }
     available.forEach(card);
+    if (tooBigList.length) {
+      section("এই ডিভাইসে চলবে না — RAM কম");
+      tooBigList.forEach((meta) => {
+        // Locked card: same look, but no Download — only info/Delete if present.
+        const row = document.createElement("div");
+        row.className = "model-card";
+        row.dataset.model = meta.file;
+        row.innerHTML =
+          '<div class="model-card-top">' +
+            '<div class="model-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>' +
+            '<div class="model-card-body">' +
+              '<div class="model-card-name">' + escapeHtml(nativeFileLabel(meta.file)) + '</div>' +
+              '<div class="model-card-org">' + escapeHtml(nativeModelOrg(meta.file)) + '</div>' +
+              '<div class="model-card-meta">' + fmtBytes(meta.bytes) + ' · RAM ≈ ' + fmtNum(meta.ramMb) + ' MB দরকার</div>' +
+              '<div class="model-chips"><span class="model-chip hot">এই ফোনে চলবে না</span></div>' +
+            '</div>' +
+            '<div class="model-card-actions"><button class="model-btn" disabled title="এই ডিভাইসের RAM-এ মডেলটি লোড করা যাবে না">🔒 উপলব্ধ নয়</button></div>' +
+          '</div>';
+        box.appendChild(row);
+      });
+    }
     box.querySelectorAll("[data-native-download]").forEach((btn) => {
       btn.addEventListener("click", () => downloadNativeModel(btn.dataset.nativeDownload));
     });
@@ -7964,7 +8029,7 @@ ${text}</tr>
     if (!confirmMultiLoad(file)) return;
     nativeProgress(0.05, "মডেল মেমরিতে লোড হচ্ছে… প্রথমবার ৫–৩০ সেকেন্ড লাগতে পারে।");
     try {
-      await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
+      await plugin.loadModel(nativeLoadOpts(file));
       _nativeLoadedModel = file;
       _nativeLoadedModels.delete(file); _nativeLoadedModels.add(file);
       delete NATIVE_LOAD_ERRORS[file];
@@ -8113,7 +8178,7 @@ ${text}</tr>
       }
     } catch (e) {}
     try {
-      await plugin.loadModel({ name: file, nCtx: nativeCtxFor(file) });
+      await plugin.loadModel(nativeLoadOpts(file));
       _nativeLoadedModel = file;
       _nativeLoadedModels.delete(file); _nativeLoadedModels.add(file);
       delete NATIVE_LOAD_ERRORS[file];
@@ -10174,6 +10239,129 @@ ${text}</tr>
   function isDesktopApp() {
     return !!(window.__TAURI__ || window.__TAURI_INTERNALS__);
   }
+  function tauriInvoke() {
+    const t = window.__TAURI__ || window.__TAURI_INTERNALS__;
+    if (!t) return null;
+    if (typeof t.invoke === "function") return t.invoke.bind(t);
+    if (t.core && typeof t.core.invoke === "function") return t.core.invoke.bind(t.core);
+    return null;
+  }
+  let PC_MODELS = [];
+  let pcStatus = { running: false, model: "", port: 18765, sidecar: false };
+  function pcModelList() {
+    return PC_MODELS.map((m) => ({ id: m.name, label: m.name.replace(/\.gguf$/i, ""), ctx: 8192 }));
+  }
+  function pcProgress(text) {
+    const el = $("#pcProgressText");
+    if (el) el.textContent = text;
+  }
+  async function refreshPcModels() {
+    const invoke = tauriInvoke();
+    if (!invoke) return;
+    try {
+      const [list, status] = await Promise.all([
+        invoke("pc_list_models").catch(() => []),
+        invoke("pc_server_status").catch(() => pcStatus),
+      ]);
+      PC_MODELS = Array.isArray(list) ? list : [];
+      pcStatus = status || pcStatus;
+    } catch (e) {}
+    renderPcHub();
+  }
+  function renderPcHub() {
+    const box = $("#pcHubList");
+    if (!box) return;
+    const st = $("#pcHubStatus");
+    if (st) {
+      st.textContent = pcStatus.sidecar
+        ? (pcStatus.running ? "● llama-server চলছে: " + (pcStatus.model || "—") : "○ llama-server বন্ধ — নিচে Use চাপুন")
+        : "llama-server sidecar এই বিল্ডে নেই — scripts/build-desktop-sidecar.mjs চালিয়ে যোগ করুন।";
+    }
+    box.innerHTML = "";
+    if (!PC_MODELS.length) {
+      box.innerHTML = '<div class="muted">কোনো GGUF মডেল নেই। নিচের URL থেকে ডাউনলোড করুন, অথবা মডেল ফোল্ডারে .gguf কপি করুন।</div>';
+      return;
+    }
+    PC_MODELS.forEach((m) => {
+      const active = pcStatus.running && pcStatus.model === m.name;
+      const row = document.createElement("div");
+      row.className = "conn-row" + (active ? " current" : "");
+      const mb = (Number(m.bytes) || 0) / 1048576;
+      const sizeChip = mb >= 1024 ? m.name + " · " + (mb / 1024).toFixed(1) + " GB" : m.name + " · " + Math.round(mb) + " MB";
+      row.innerHTML =
+        '<div class="conn-top"><span class="conn-dot ' + (active ? "ok" : "off") + '"></span>' +
+        '<span class="conn-name">' + escapeHtml(m.name) + '</span>' +
+        '<span class="conn-state ' + (active ? "ok" : "off") + '">' + (active ? "● Loaded" : "● Downloaded") + '</span></div>' +
+        '<div class="conn-controls"><span class="conn-chip">' + escapeHtml(sizeChip) + '</span>' +
+        '<button class="secondary-btn small" data-pc-use="' + escapeHtml(m.name) + '">' + (active ? "চলছে ✓" : "Use") + '</button>' +
+        '<button class="secondary-btn small conn-remove" data-pc-delete="' + escapeHtml(m.name) + '">Delete</button></div>';
+      box.appendChild(row);
+    });
+    box.querySelectorAll("[data-pc-use]").forEach((btn) => btn.addEventListener("click", () => usePcModel(btn.dataset.pcUse)));
+    box.querySelectorAll("[data-pc-delete]").forEach((btn) => btn.addEventListener("click", () => deletePcModel(btn.dataset.pcDelete)));
+  }
+  async function usePcModel(name) {
+    const invoke = tauriInvoke();
+    if (!invoke) return;
+    pcProgress("মডেল লোড হচ্ছে… (বড় MoE হলে SSD থেকে stream হতে সময় লাগতে পারে)");
+    try {
+      pcStatus = await invoke("pc_load_model", { name });
+      state.provider = "pcnative";
+      state.model = name;
+      try { localStorage.setItem(PROVIDER_KEY, "pcnative"); localStorage.setItem(MODEL_KEY, name); } catch (e) {}
+      populateProviders();
+      populateModels();
+      pcProgress("✓ " + name + " প্রস্তুত — এখন ইন্টারনেট ছাড়াই চ্যাট করুন।");
+    } catch (e) {
+      pcProgress("লোড ব্যর্থ: " + ((e && e.message) || e));
+    }
+    await refreshPcModels();
+  }
+  async function deletePcModel(name) {
+    const invoke = tauriInvoke();
+    if (!invoke) return;
+    if (!confirm("এই মডেলটি মুছে ফেলবেন? (" + name + ")")) return;
+    try { await invoke("pc_delete_model", { name }); } catch (e) {}
+    await refreshPcModels();
+  }
+  async function downloadPcModelFromUrl() {
+    const invoke = tauriInvoke();
+    const input = $("#pcModelUrl");
+    if (!invoke || !input) return;
+    const url = input.value.trim();
+    if (!url) { pcProgress("আগে GGUF URL দিন।"); return; }
+    let name = "";
+    try { name = decodeURIComponent(new URL(url).pathname.split("/").pop() || ""); } catch (e) {}
+    if (!/\.gguf$/i.test(name)) { pcProgress("URL-এর শেষে .gguf ফাইলনাম থাকতে হবে।"); return; }
+    pcProgress("ডাউনলোড হচ্ছে… " + name);
+    try {
+      await invoke("pc_download_model", { url, name });
+      pcProgress("✓ ডাউনলোড সম্পন্ন — এখন Use চাপুন।");
+      input.value = "";
+    } catch (e) {
+      pcProgress("ডাউনলোড ব্যর্থ: " + ((e && e.message) || e));
+    }
+    await refreshPcModels();
+  }
+  function wirePcHub() {
+    if (!isDesktopApp()) return;
+    const block = $("#pcOfflineBlock");
+    if (block) block.style.display = "";
+    const refreshBtn = $("#pcRefreshBtn");
+    if (refreshBtn) refreshBtn.addEventListener("click", () => refreshPcModels());
+    const importBtn = $("#pcImportBtn");
+    if (importBtn) importBtn.addEventListener("click", async () => {
+      const invoke = tauriInvoke();
+      if (!invoke) return;
+      try {
+        const dir = await invoke("pc_models_dir");
+        pcProgress("মডেল ফোল্ডার: " + dir + " — এখানে .gguf কপি করে ↻ Refresh চাপুন।");
+      } catch (e) {}
+    });
+    const dlBtn = $("#pcDownloadUrlBtn");
+    if (dlBtn) dlBtn.addEventListener("click", downloadPcModelFromUrl);
+    refreshPcModels();
+  }
   function isInstalledPwa() {
     try {
       if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
@@ -10743,6 +10931,7 @@ ${text}</tr>
     populateProviders();
     populateModels();
     wireEvents();
+    wirePcHub();
     wireAppearance();
     await migrateConversationScope();
     state._profileId = await getProfileId();

@@ -508,13 +508,24 @@ public class LlamaNativePlugin extends Plugin {
             return;
         }
         Integer ctxOpt = call.getInt("nCtx", 2048);
-        final int nCtx = Math.max(256, Math.min(8192, ctxOpt == null ? 2048 : ctxOpt));
+        long totalRamMb0 = totalRamMb();
+        int wantCtx = ctxOpt == null ? 2048 : ctxOpt;
+        // RAM-aware ceiling (JS also sends tier values; this is the floor
+        // guard for direct/plugin callers on small phones).
+        if (totalRamMb0 > 0 && totalRamMb0 <= 4096) wantCtx = Math.min(wantCtx, 1024);
+        else if (totalRamMb0 > 0 && totalRamMb0 <= 6144) wantCtx = Math.min(wantCtx, 2048);
+        final int nCtx = Math.max(256, Math.min(8192, wantCtx));
         Integer threadsOpt = call.getInt("nThreads", 0);
-        final int nThreads = (threadsOpt == null || threadsOpt <= 0)
+        int wantThreads = (threadsOpt == null || threadsOpt <= 0)
             ? Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors() - 1))
             : Math.max(1, Math.min(8, threadsOpt));
+        if (totalRamMb0 > 0 && totalRamMb0 <= 4096) wantThreads = Math.min(wantThreads, 2);
+        else if (totalRamMb0 > 0 && totalRamMb0 <= 6144) wantThreads = Math.min(wantThreads, 4);
+        final int nThreads = wantThreads;
         Integer batchOpt = call.getInt("nBatch", 512);
-        final int nBatch = Math.max(128, Math.min(1024, batchOpt == null ? 512 : batchOpt));
+        int wantBatch = Math.max(128, Math.min(1024, batchOpt == null ? 512 : batchOpt));
+        if (totalRamMb0 > 0 && totalRamMb0 <= 4096) wantBatch = Math.min(wantBatch, 128);
+        final int nBatch = wantBatch;
         final File file = new File(modelsDir(), name);
         if (!file.exists()) {
             call.reject("Model file not found: " + name);

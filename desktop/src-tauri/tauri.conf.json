@@ -23,6 +23,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": [
+      "binaries/llama-server-x86_64-pc-windows-gnu"
+    ],
     "publisher": "Tanzir Ahmed",
     "category": "Productivity",
     "shortDescription": "Free AI chat — offline on-device models plus 30 free online providers. Bengali-first, no key needed.",

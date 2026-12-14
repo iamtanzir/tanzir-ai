@@ -32,6 +32,11 @@ desktop/node_modules/
 # Cloudflare Wrangler local state (the config itself is committed: wrangler.toml)
 .wrangler/
 
+# Desktop sidecar build output + vendored llama.cpp build tree (the sidecar
+# binary is staged by scripts/build-desktop-sidecar.mjs at release time)
+/desktop/build-sidecar/
+desktop/src-tauri/binaries/
+
 # impeccable-ignore-start
 # Ephemeral output, runtime state, and per-dev overrides.
 # Shared artifacts stay tracked: config.json, live/config.json,
