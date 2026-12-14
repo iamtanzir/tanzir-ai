@@ -8126,7 +8126,7 @@ ${text}</tr>
       throw err;
     }
   }
-  async function nativeChat(apiMessages, opts, onChunk) {
+  async function nativeChat(apiMessages, opts, onChunk, onPreview) {
     const plugin = nativeLlamaPlugin();
     if (!plugin) {
       const err = new Error("Native AI শুধু Android অ্যাপে চলে।");
@@ -8224,8 +8224,8 @@ ${text}</tr>
       try { plugin.stopGeneration(); } catch (e) {}
     }, 5000);
     const emit = (text, done) => {
-      if (!text) return;
-      acc += text;
+      if (!text && !done) return;
+      if (text) acc += text;
       if (onChunk) onChunk(text);
       if (done) {
         stopRequested = true;
@@ -8252,21 +8252,28 @@ ${text}</tr>
         });
       } catch (e) { progressListener = null; }
       // Reasoning models (DeepSeek R1 distills) open with <think>…</think>.
-      // Showing that raw reasoning is slow-feeling and pure "AI vibe" —
-      // hold it back and stream only the final answer.
+      // The thinking is streamed in dimmed form (a lighter response label)
+      // so the user sees live progress instead of a frozen "GENERATING"
+      // bubble — a hidden 300-token think read as a hang on slow phones.
       let thinkState = "maybe";
+      let thinkingChars = 0;
+      const paintThinking = () => {
+        const label = $("#typingLabel");
+        if (label) label.textContent = "💭 ভাবছে… (" + Math.max(1, Math.round(thinkingChars / 4)) + " টোকেন)";
+      };
       listener = await plugin.addListener("token", (ev) => {
         if (!ev || !ev.text) return;
         lastTokenAt = Date.now();
         lastActivityAt = Date.now();
         const label = $("#typingLabel");
-        if (label) label.textContent = "Generating response";
+        if (label && thinkState !== "inside") label.textContent = "Generating response";
         buffer += ev.text;
         if (thinkState !== "after") {
           const trimmed = buffer.replace(/^\s+/, "");
           if (thinkState === "maybe" && trimmed.startsWith("<think>")) {
             thinkState = "inside";
             buffer = trimmed.slice(7);
+            thinkingChars = 0;
           } else if (thinkState === "maybe" && trimmed.length < 7 && "<think>".startsWith(trimmed)) {
             return; // partial tag — wait for more tokens
           } else if (thinkState === "maybe") {
@@ -8274,7 +8281,14 @@ ${text}</tr>
           }
           if (thinkState === "inside") {
             const closeIdx = buffer.indexOf("</think>");
-            if (closeIdx < 0) return; // still thinking: show nothing yet
+            if (closeIdx < 0) {
+              // Still thinking: count tokens for the label and paint a dimmed
+              // live preview instead of an empty, frozen-looking bubble.
+              thinkingChars = buffer.length;
+              paintThinking();
+              if (onPreview) onPreview(buffer.slice(-400));
+              return;
+            }
             buffer = buffer.slice(closeIdx + 8).replace(/^\s+/, "");
             thinkState = "after";
           }
@@ -8284,6 +8298,9 @@ ${text}</tr>
           emit(part.emit, true);
           buffer = "";
         } else if (part.emit) {
+          // First real answer text supersedes the preview: clear it in the
+          // caller, then stream the answer normally.
+          if (!acc && onPreview) { thinkingChars = 0; onPreview(""); }
           emit(part.emit, false);
           buffer = buffer.slice(buffer.length - (part.hold || 0));
         }
@@ -8670,6 +8687,17 @@ ${text}</tr>
         contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
         if (nearBottom) scrollToBottom();
       };
+      // Dimmed live preview of reasoning models' <think> text. Kept separate
+      // from `accumulated` so it never gets saved or sent back as history.
+      const paintPreview = (text) => {
+        if (!stillVisible()) return;
+        if (!text) {
+          contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
+          return;
+        }
+        if (accumulated) return;
+        contentDiv.innerHTML = renderMarkdown("_…ভাবছে_ " + text);
+      };
       const streamPush = (d) => {
         const first = !accumulated;
         accumulated += d;
@@ -8685,7 +8713,7 @@ ${text}</tr>
       };
 
       if (provider.type === "native") {
-        if (state.settings.streaming) await nativeChat(apiMessages, { ...opts, stream: true }, streamPush);
+        if (state.settings.streaming) await nativeChat(apiMessages, { ...opts, stream: true }, streamPush, paintPreview);
         else accumulated = await nativeChat(apiMessages, { ...opts, stream: false }, null);
         if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(accumulated);
       } else if (provider.type === "offline") {
