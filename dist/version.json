@@ -1,12 +1,11 @@
 {
-  "version": "1.1.46",
+  "version": "1.1.47",
   "channel": "Stable",
-  "date": "2026-12-09",
-  "released": "09 Dec 2026",
-  "note": "Stable release v1.1.46 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
+  "date": "2026-12-14",
+  "released": "14 Dec 2026",
+  "note": "Stable release v1.1.47 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
   "notes": [
-    "🧠 একাধিক offline মডেল একসাথে RAM-এ লোড করা যায় — দ্বিতীয় মডেল Use করলে প্রথমটি আর unload হবে না, বদলানো হবে তাৎক্ষণিক। RAM প্রায় পূর্ণ হলে সতর্কবার্তা দেখাবে, আর দরকার হলে Unload বোতামে মডেল RAM থেকে নামানো যাবে।",
-    "🪟 Glassmorphism + 3D লুক: sidebar, welcome, composer, modal আর মডেল কার্ডে frosted glass ও layered shadow — Deep Space, OLED, Paper সব theme-এ কাজ করে; low-RAM মোডে স্বয়ংক্রিয়ভাবে হালকা থাকে।",
-    "🔧 Theme সঠিকভাবে প্রথম paint-এই লাগে (server/Vercel ডেপ্লয়েও), dev server-এর font ঠিক করা হয়েছে। Service worker cache: tanzir-ai-v53।"
+    "📝 এই release-এর বিস্তারিত এখানে লিখুন — নোটটি নতুন-ভার্সন পপ-আপে ব্যবহারকারীদের দেখানো হয়।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v67)।"
   ]
 }

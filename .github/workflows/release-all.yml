@@ -309,6 +309,19 @@ jobs:
           test -n "$IDENTITY"
           echo "MATCH_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
           echo "match signing identity: $IDENTITY"
+      - name: Build the llama-server sidecar (offline PC engine)
+        shell: bash
+        run: |
+          # Windows runners ship MSVC; macOS/Linux runners ship clang. The
+          # sidecar build script stages binaries/llama-server-<triple> for
+          # Tauri's externalBin. Vendored llama.cpp comes from the Android
+          # tree (already checked out above).
+          if [ "${{ matrix.target }}" = "universal-apple-darwin" ]; then
+            node scripts/build-desktop-sidecar.mjs --target aarch64-apple-darwin
+            node scripts/build-desktop-sidecar.mjs --target x86_64-apple-darwin
+          else
+            node scripts/build-desktop-sidecar.mjs --target "${{ matrix.target }}"
+          fi
       - name: Build the Tauri app
         shell: bash
         env:

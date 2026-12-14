@@ -26,7 +26,7 @@ const BUILD = path.join(ROOT, "desktop", "build-sidecar");
 
 const args = process.argv.slice(2);
 const targetIdx = args.indexOf("--target");
-const TARGET = targetIdx >= 0 ? args[targetIdx + 1] : "x86_64-pc-windows-gnu";
+const TARGET = targetIdx >= 0 ? args[targetIdx + 1] : "x86_64-pc-windows-msvc";
 if (!TARGET) { console.error("✖ --target needs a rust triple"); process.exit(2); }
 if (!fs.existsSync(path.join(LLAMA_DIR, "CMakeLists.txt"))) {
   console.error("✖ vendored llama.cpp missing — run: node scripts/fetch-llama-cpp.mjs");
@@ -47,9 +47,9 @@ function findCMake() {
 }
 
 const cmake = findCMake();
-const isMsvc = TARGET.includes("msvc");
-const generator = isMsvc ? "Visual Studio 17 2022" : "MinGW Makefiles";
-const exeName = isMsvc ? "llama-server.exe" : "llama-server.exe"; // MinGW also emits .exe
+const isMsvc = TARGET.includes("msvc") || process.platform === "win32";
+const generator = isMsvc ? "Visual Studio 17 2022" : "Ninja";
+const exeName = "llama-server.exe"; // MSVC/MinGW both emit .exe on Windows
 
 fs.mkdirSync(BUILD, { recursive: true });
 fs.mkdirSync(BINARIES, { recursive: true });
@@ -69,6 +69,7 @@ const common = [
   "-DCMAKE_INSTALL_PREFIX=" + path.join(BUILD, "install"),
 ];
 if (isMsvc) common.push("-G", generator, "-A", "x64");
+if (!isMsvc && process.platform !== "win32") common.push("-G", generator);
 
 console.log("▶ configure llama-server (" + TARGET + ", " + generator + ")");
 execFileSync(cmake, common, { stdio: "inherit" });

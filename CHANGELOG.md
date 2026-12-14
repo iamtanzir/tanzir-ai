@@ -4,7 +4,12 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.46 — 09 Dec 2026 (current stable)
+## v1.1.47 — 14 Dec 2026 (current stable)
+
+- 📝 এই release-এর বিস্তারিত লিখুন (এই নোট CHANGELOG.md-এ থাকবে)।
+- 🛠️ Service worker cache: `tanzir-ai-v67`.
+
+## v1.1.46 — 09 Dec 2026
 
 - 🧠 **Multiple offline models can stay loaded at once** — picking **Use** on a
   second GGUF no longer unloads the first: every loaded model stays resident
