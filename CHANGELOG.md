@@ -17,6 +17,14 @@ always match; `npm run build` enforces it with `scripts/check-versions.js`.
   (আকার/token ফুলে ওঠা বন্ধ), auto-compaction সর্বশেষ image turn সবসময়
   kept tail-এ রাখে। ছবি পাঠানোর আগে 1024px long-edge JPEG (q0.8) হয়ে যায়
   — একই readable detail, অনেক কম vision token।
+- 🧭 **OmniRoute এখন local gateway** — omniroute.online-এর public API আর নেই
+  (marketing site 404 হয়ে গেছে, live probe-এ ধরা পড়েছে); entry এখন
+  `localhost:20128`-এ নিজের key দিয়ে চলে (upstream README অনুযায়ী),
+  আর FLM-এর failover এখন verified-alive **Kilo**-তে যায়, মৃত gateway-তে নয়।
+- 🧪 **Test suite + provider probe** — `npm test` (app.js-এর pure
+  function আর guard scripts) এবং `node scripts/probe-providers.mjs --chat`
+  (keyless provider সত্যিই উত্তর দিচ্ছে কিনা)। OmniRoute-এর মৃত endpoint
+  এই probe-এই ধরা পড়েছে।
 - 🔌 **Kilo AI Gateway যোগ হয়েছে** (40তম built-in provider): `:free`
   মডেলগুলো anonymous-এ উত্তর দেয়, CORS খোলা (live probe-এ যাচাই করা);
   paid/auto মডেল account ছাড়া 401 দেয় বলে built-in হিসেবে শুধু `:free`

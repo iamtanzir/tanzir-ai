@@ -109,6 +109,13 @@ Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
   carry a preset/catalog label, banner must show the full repo URL +
   platform row. Never print a count not derived from shipped code or a
   live source in the same session.
+- **A catalog entry can outlive its service.** OmniRoute's public API
+  (`https://omniroute.online/v1/*`) silently became a marketing site (404
+  HTML) and the FLM failover still pointed at it. Prevention is now
+  mechanical: `node scripts/probe-providers.mjs --chat` probes every
+  keyless public built-in (CORS + /models + a tiny chat) and
+  `npm test` covers the pure routing/filtering functions. Run the probe
+  before touching the provider catalog or claiming a provider is free.
 - **Guards must survive deployment filters (Vercel, 14 Dec 2026).**
   `.vercelignore` excludes `docs/`, so on Vercel `docs/banner.svg` is
   absent and any build guard that unconditionally requires files

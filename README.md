@@ -168,8 +168,10 @@ scripts/                  version bump/guard, llama.cpp fetcher, release packagi
 
 ```bash
 npm install
+npm test             # unit tests (app.js pure functions + guard scripts)
 npm run build        # version guard + Rollup bundle → dist/
 npm run serve        # local web server
+node scripts/probe-providers.mjs --chat   # check keyless providers are alive
 ```
 
 Android (needs JDK 21, Android SDK, NDK 28.2 — see `docs/MOBILE.md`):

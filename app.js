@@ -18,8 +18,9 @@ const BUILTIN_PROVIDERS = {
   flm: { id:"flm", label:"FLM Free (no key)", type:"openai", needsKey:false, auth:"none",
     endpoint:"https://flm.stonech.at/v1/chat/completions",
     // If this keyless gateway is down/rate-limited, retry the same request via
-    // the other built-in keyless gateway before showing an error.
-    failover:"omniroute",
+    // the next verified keyless gateway before showing an error. (OmniRoute is
+    // no longer a public API — it is a local gateway now, see its entry.)
+    failover:"kilo",
     hint:"No signup, no key — verified free public API: 60 req/min, 20,000 req/day, 64k input / 8k output tokens.",
     defaultMaxTokens: 8192,
     supportsImages: false,
@@ -192,10 +193,14 @@ const BUILTIN_PROVIDERS = {
     endpoint:"https://gen.pollinations.ai/v1/chat/completions",
     hint:"enter.pollinations.ai/keys → free API key (no card)",
     models:[{id:"openai/gpt-5.4-nano",label:"GPT-5.4 Nano (free)",vision:true,ctx:128000},{id:"openai/gpt-4o-mini",label:"GPT-4o Mini (free)",vision:true,ctx:128000},{id:"mistral/mistral-small",label:"Mistral Small (free)",vision:false,ctx:32000},{id:"meta-llama/llama-3.3-70b",label:"Llama 3.3 70B (free)",vision:false,ctx:131072}]},
-  // OmniRoute gateway (github.com/cheaper-inference/OmniRoute): free AI gateway with quota-aware auto-fallback across 380 providers
-  omniroute: { id:"omniroute", label:"OmniRoute Gateway (FREE, auto-failover)", type:"openai", needsKey:false, auth:"none", supportsImages:false,
-    endpoint:"https://omniroute.online/v1/chat/completions",
-    hint:"OmniRoute handles auto-failover when one model hits its token/rate limit. Uses public free tiers from 150+ providers.",
+  // OmniRoute gateway (github.com/cheaper-inference/OmniRoute): now a LOCAL,
+  // self-hosted aggregator, not a public API. Verified 15 Dec 2026: the old
+  // public URL https://omniroute.online/v1/* returns a marketing 404, and the
+  // upstream README documents `npm install -g omniroute` + `omniroute` on
+  // http://localhost:20128/v1 with its own API key.
+  omniroute: { id:"omniroute", label:"OmniRoute (local gateway)", type:"openai", needsKey:true, auth:"bearer", supportsImages:false,
+    endpoint:"http://localhost:20128/v1/chat/completions",
+    hint:"নিজের PC-তে চালান: npm install -g omniroute, তারপর `omniroute` — dashboard (localhost:20128) থেকে key নিন।",
     models:[{id:"auto",label:"Auto (OmniRoute picks best free model with failover)",vision:false},{id:"openai/gpt-5.4-nano",label:"GPT-5.4 Nano",vision:true,ctx:128000},{id:"meta-llama/llama-3.3-70b",label:"Llama 3.3 70B",vision:false,ctx:131072}]},
   // --- Added from free-llm.com provider data (verified live: CORS-open,
   //     endpoints respond). OVH works with NO key (anonymous free tier);

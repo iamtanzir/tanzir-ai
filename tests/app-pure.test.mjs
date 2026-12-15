@@ -1,0 +1,89 @@
+// Unit tests for app.js pure functions (vision routing, model filtering,
+// content extraction, token estimate, URL normalisation). The functions are
+// extracted from the real app.js source, so a rename/removal fails here.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadFromApp } from "./helpers/extract.mjs";
+
+test("looksLikeChatModel keeps chat models", () => {
+  const app = loadFromApp(["looksLikeChatModel"]);
+  for (const id of [
+    "llama-3.1-8b",
+    "qwen2.5-vl-7b",
+    "gpt-4o",
+    "llava-vision",
+    "deepseek-v4-flash",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  ]) assert.equal(app.looksLikeChatModel(id), true, id);
+});
+
+test("looksLikeChatModel drops non-chat products", () => {
+  const app = loadFromApp(["looksLikeChatModel"]);
+  for (const id of [
+    "bge-m3",
+    "e5-large",
+    "text-embedding-3-small",
+    "whisper-large-v3",
+    "tts-1",
+    "dall-e-3",
+    "flux-schnell",
+    "stable-diffusion-xl",
+    "rerank-v1",
+    "gpt-4o-audio-preview",
+  ]) assert.equal(app.looksLikeChatModel(id), false, id);
+});
+
+test("liveModelVision reads modality fields before guessing from ids", () => {
+  const app = loadFromApp(["VISION_ID_HINT", "liveModelVision"]);
+  assert.equal(app.liveModelVision("x", { input_modalities: ["text", "image"] }, "m"), true);
+  assert.equal(app.liveModelVision("x", { capabilities: ["vision"] }, "m"), true);
+  assert.equal(app.liveModelVision("x", { architecture: { input_modalities: ["image"] } }, "m"), true);
+  // Known text-only families stay false even when the id sounds visual.
+  assert.equal(app.liveModelVision("x", {}, "bge-m3"), false);
+  assert.equal(app.liveModelVision("x", {}, "whisper-large-v3"), false);
+  // Well-known vision ids are recognised without API metadata.
+  assert.equal(app.liveModelVision("x", {}, "gpt-4o"), true);
+  // Unknown stays undefined (the UI then treats it as "try and see").
+  assert.equal(app.liveModelVision("x", {}, "random-chat-model"), undefined);
+});
+
+test("providerSupportsImages: true / false / unknown", () => {
+  const app = loadFromApp(["providerSupportsImages"]);
+  assert.equal(app.providerSupportsImages({ supportsImages: true }), true);
+  assert.equal(app.providerSupportsImages({ supportsImages: false }), false);
+  assert.equal(app.providerSupportsImages({}), null);
+  assert.equal(app.providerSupportsImages(null), false);
+});
+
+test("openAIContentText keeps text and marks images", () => {
+  const app = loadFromApp(["openAIContentText"]);
+  assert.equal(app.openAIContentText("hello"), "hello");
+  assert.equal(app.openAIContentText([{ type: "text", text: "hi" }]), "hi");
+  assert.equal(
+    app.openAIContentText([
+      { type: "text", text: "what is this?" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+    ]),
+    "what is this?\n[Attached image]\n",
+  );
+  assert.equal(app.openAIContentText([null, "a", { type: "text", content: "b" }]), "ab");
+  assert.equal(app.openAIContentText(null), "");
+  assert.equal(app.openAIContentText(undefined), "");
+});
+
+test("estimateTokens counts text and image placeholders", () => {
+  const app = loadFromApp(["openAIContentText", "estimateTokens"]);
+  assert.equal(app.estimateTokens([]), 0);
+  assert.equal(app.estimateTokens(null), 0);
+  assert.equal(app.estimateTokens([{ content: "abcd" }]), 1);
+  const withImage = [{ content: [{ type: "text", text: "abcd" }, { type: "image_url", image_url: { url: "data:x" } }] }];
+  assert.equal(app.estimateTokens(withImage), Math.ceil((4 + "\n[Attached image]\n".length) / 4));
+});
+
+test("mdNormalizeBaseUrl strips slashes and chat path", () => {
+  const app = loadFromApp(["mdNormalizeBaseUrl"]);
+  assert.equal(app.mdNormalizeBaseUrl("  https://api.example.com/v1/chat/completions/ "), "https://api.example.com/v1");
+  assert.equal(app.mdNormalizeBaseUrl("https://api.example.com/v1///"), "https://api.example.com/v1");
+  assert.equal(app.mdNormalizeBaseUrl(""), "");
+  assert.equal(app.mdNormalizeBaseUrl(null), "");
+});
