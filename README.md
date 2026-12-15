@@ -54,6 +54,7 @@ Source for any version can be browsed with the branch/tag switcher above. Releas
 - **Free by default** — FLM Free needs no signup and no API key; OpenCode Zen free models are listed live (chat auto-routes via FLM, see Providers note).
 - **Truly offline AI on Android** — a real native llama.cpp engine runs GGUF models on-device. Downloads pause/resume, survive app kills, and keep running in the background.
 - **One chat, any model** — switch provider/model any time, even mid-answer and between offline ⇄ online. History is per-device, never per-provider.
+- **Vision that just works** — attach a photo and get an answer: Kilo's free Nano Omni reads images with no key at all, and a photo turn auto-routes to a vision model even when a text model is selected (see [Vision](#-vision--ছবি-পড়া)).
 - **Bengali-first, correctly rendered** — bundled Noto Sans Bengali shapes conjuncts identically on every device, offline included; Bengali TTS voice output.
 - **Looks like yours** — System / Deep Space / OLED Black / Paper skins, 8 accent presets plus a custom colour picker, and a reduce-motion switch. The choice is applied before first paint and stays on the device.
 - **Learns and stays current** — the *Learn* button saves your corrections; a central skills pack (`skills.json`) syncs daily when online and keeps working offline afterwards.
@@ -95,7 +96,7 @@ Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 
 40 built-in providers, 305+ one-tap presets from the live models.dev catalog, plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
 
-- **No key needed:** FLM Free (default, auto-router over free gateways with failover), OVH AI Endpoints (anonymous free tier)
+- **No key needed:** FLM Free (default, auto-router over free gateways with failover), Kilo AI Gateway (`:free` models answer anonymously — default is the vision-capable Nemotron 3 Nano Omni), OVH AI Endpoints (anonymous free tier)
 - **Free with a free key:** OpenCode Zen*, Aion Labs, Google Gemini, Groq, Cerebras, SambaNova, NVIDIA NIM, Z.ai (GLM), Agnes AI, Hugging Face, Pollinations, OrcaRouter, Runcrate, BazaarLink, Plugsky, DeepInfra, Novita, Hyperbolic, AIML API
 - **Bring your own key:** OpenAI, Anthropic (Claude), Mistral, DeepSeek, xAI (Grok), Together, Fireworks, Perplexity, Cohere, OpenRouter (free models labelled)
 - **Local / self-hosted:** Ollama, LM Studio, Laya Decision, SubQ (Savant), OmniRoute gateway, Free-LLM Router (localhost:4000)
@@ -103,6 +104,18 @@ Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 \*Zen's chat endpoint sends no CORS headers, so browsers cannot call it directly — chats automatically route through FLM Free with a visible notice. The model list still syncs live from Zen.
 
 Live model lists auto-refresh (6-hour cache) whenever a key is saved — free models are detected honestly (`:free` slugs / zero pricing), never guessed.
+
+---
+
+## 👁️ Vision — ছবি পড়া
+
+Attach a photo (📎) and ask about it — vision-capable models read the image and answer right in the chat.
+
+- **Free vision by default:** Kilo AI Gateway ships with **Nemotron 3 Nano Omni (`:free`, vision)** as its default model — verified live with real photos, no key and no card. The other two Kilo `:free` models (Nemotron 3.5 Lightning, Beam) are text-only and stay available for text. (Lightning actually rejects images with HTTP 400 — that's exactly what the routing below prevents.)
+- **Auto-route, never blocked:** if a text-only model is selected and you attach a photo, that turn automatically goes to the same provider's vision model — a short notice in the bubble says so. Your selected text model stays selected for the next text turn; switch it yourself any time in the model dropdown.
+- **No lost photos, no bloated replay:** image data is sent only to vision-capable models. Older image turns are replayed as a placeholder instead of resending megabytes every turn, and the latest image turn is always kept when the conversation auto-compacts.
+- **Cheaper images:** photos are resized to a 1024px long edge (JPEG) before sending — same readable detail, far fewer vision tokens.
+- **Offline vision (Android):** vision GGUF models load with their `mmproj` projector in the native engine; with a text-only offline model, an attached photo falls back to on-device OCR instead of failing.
 
 ---
 
@@ -202,6 +215,7 @@ gh workflow run release-all.yml -f tag=<existing tag>
 | `Failed to fetch` with OpenCode Zen | Expected CORS block — chat automatically answers via FLM Free with a notice |
 | Offline answers are fragments / not Bengali | That model can't write Bengali script — switch to Qwen2.5 0.5B in the Offline AI hub |
 | `API key missing for …` | Open Providers & API keys, paste the key, **Save key**, then send again |
+| Photo won't attach / "ছবি পড়তে পারে না" | That model/provider has no vision model — pick Kilo → Nemotron 3 Nano Omni (free, no key) or any model marked vision; with a vision sibling in the same provider the photo turn auto-routes instead of failing |
 | History looks empty after reload | Chats are stored per browser/device — check you opened the same browser/PWA you chatted in |
 
 ---

@@ -4,9 +4,43 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.47 — 14 Dec 2026 (current stable)
+## v1.1.48 — 15 Dec 2026 (current stable)
 
-- 📝 এই release-এর বিস্তারিত লিখুন (এই নোট CHANGELOG.md-এ থাকবে)।
+- 👁️ **Vision, fixed end-to-end** — Kilo AI Gateway-এর default মডেল এখন
+  **Nemotron 3 Nano Omni (:free, vision)** — keyless, card ছাড়া, live-verified।
+  Text মডেল (Lightning / Beam) সিলেক্ট থাকা অবস্থায় ছবি attach করলে সেই
+  turn-টা একই provider-এর vision মডেল দিয়ে auto-route হয়ে উত্তর আসে
+  (বাবলে ছোট্ট notice দেখায়); তোমার নির্বাচিত text মডেল পরের turn-এর
+  জন্য আগের মতোই থাকে — alert দিয়ে আর আটকায় না।
+- 🛠️ **Replay/trim vision guards** — ছবির data শুধু vision-capable মডেলের
+  কাছেই যায়; পুরোনো turn-এর বড় ছবি replay-তে placeholder হয়ে যায়
+  (আকার/token ফুলে ওঠা বন্ধ), auto-compaction সর্বশেষ image turn সবসময়
+  kept tail-এ রাখে। ছবি পাঠানোর আগে 1024px long-edge JPEG (q0.8) হয়ে যায়
+  — একই readable detail, অনেক কম vision token।
+- 🔌 **Kilo AI Gateway যোগ হয়েছে** (40তম built-in provider): `:free`
+  মডেলগুলো anonymous-এ উত্তর দেয়, CORS খোলা (live probe-এ যাচাই করা);
+  paid/auto মডেল account ছাড়া 401 দেয় বলে built-in হিসেবে শুধু `:free`
+  আইডিগুলোই ships — বাকিগুলো models.dev preset catalog-এ one-tap add হবে।
+- 🧩 Skills Marketplace live pull (skillsllm.com + mdskills.ai) আর
+  `SKILL.md` URL import (agentskills.io spec) — installed skill offline-ও
+  কাজ করে, শুধু topic match হলেই inject হয়।
+- 🛡️ **Claims guard** — banner/README-তে ছাপা প্রতিটা সংখ্যা shipped
+  code থেকে derive করা হয় (built-in provider count এখন parser দিয়ে
+  গোনা); মিল না থাকলে `npm run build` fail করে।
+- 🔤 Identity/script prompt fix (নিজের পরিচয় ও training প্রশ্নের pinned
+  উত্তর, foreign-script ban) আর desktop sidecar CI fix-এর পরম্পরা —
+  PC offline sidecar এখন Windows/macOS/Linux-এই build হয়।
+- 🛠️ Service worker cache: `tanzir-ai-v72`.
+
+## v1.1.47 — 14 Dec 2026
+
+- 📦 All-platform release batch: device auto-detect tiers, expanded
+  personas with temperature caps, live `<think>` preview, boot preload,
+  KV prefix reuse + per-model KV persistence, SHA-256 model-download
+  verification, storage/RAM status in the model hub, streaming paint
+  throttling, Android mtmd vision projector path and the PC
+  `llama-server` sidecar — every archive verified before publishing.
+  Vision routing/replay fixes continued in v1.1.48.
 - 🛠️ Service worker cache: `tanzir-ai-v67`.
 
 ## v1.1.46 — 09 Dec 2026
