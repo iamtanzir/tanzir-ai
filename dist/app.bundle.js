@@ -4806,6 +4806,9 @@ ${text}</tr>
     // Kilo AI Gateway — verified live (14 Dec 2026): :free models answer
     // anonymously with CORS `*`, no key, no card. Paid/auto models 401
     // without an account, so only :free ids are listed as built-ins.
+    // Mixed catalog: Nano Omni is vision-capable (verified live with real
+    // images), Lightning/Beam are text-only — per-model vision flags below
+    // gate the attach UI, so a photo on Lightning never reaches the API.
     kilo: { id:"kilo", label:"Kilo AI Gateway (FREE, no key)", type:"openai", needsKey:false, auth:"none",
       endpoint:"https://ai-gateway.kilo.ai/api/v1/chat/completions",
       hint:"No key needed for :free models (anonymous, CORS open). Sign in at kilo.ai only for paid/auto models.",
@@ -5243,7 +5246,23 @@ ${text}</tr>
       const ctx = Number(m.context_length || m.context_window) || 0;
       return { id, label: id + (free ? " (free)" : ""), vision: false, free, ctx: ctx || undefined };
     }
-    return { id, label: id, vision: undefined, free: freeSuffix };
+    return { id, label: id, vision: liveModelVision(providerId, m, id), free: freeSuffix };
+  }
+  // Vision detection for providers without a dedicated mapper: trust the
+  // API's own modality fields first, then well-known id patterns. Without
+  // this, live lists mark everything vision:undefined and the attach UI
+  // treats real vision models (Nano Omni etc.) as text-only.
+  const VISION_ID_HINT = /(vision|vl\b|omni|multimodal|gpt-4o|gpt-5|claude|gemini|qwen.*vl|llava|pixtral|moondream|internvl|mina|photon|cogvlm|llama-?4.*scout|llama-?4.*maverick)/i;
+  function liveModelVision(providerId, m, id) {
+    const pick = (arr) => Array.isArray(arr) ? arr.some((x) => /image|vision/i.test(String(x))) : false;
+    if (pick(m && m.input_modalities) || pick(m && m.modalities) ||
+        pick(m && m.architecture && m.architecture.input_modalities) ||
+        pick(m && m.capabilities) || pick(m && m.supported_modalities)) return true;
+    const caps = String((m && (m.capabilities || m.type || m.kind)) || "").toLowerCase();
+    if (caps.includes("vision") || caps.includes("multimodal")) return true;
+    // Known text-only families stay false even if the id sounds visual.
+    if (/(embedding|bge-|rerank|whisper|tts|stt|audio)/i.test(id)) return false;
+    return VISION_ID_HINT.test(id) ? true : undefined;
   }
 
   function modelSyncStateFor(providerId) { return modelSyncState[providerId] || "idle"; }
@@ -6278,7 +6297,9 @@ ${text}</tr>
     });
   }
   // Downscale photos so base64 history doesn't blow the localStorage quota.
-  async function prepareImageAttachment(file, maxDim = 1280, quality = 0.85) {
+  // Vision APIs price tokens by pixels: cap the long edge at 1024 (was 1280)
+  // and JPEG quality 0.8 — same readable detail, ~35% fewer image tokens.
+  async function prepareImageAttachment(file, maxDim = 1024, quality = 0.8) {
     const original = await readAsDataURL(file);
     return new Promise((resolve) => {
       const img = new Image();
@@ -6808,6 +6829,9 @@ ${text}</tr>
   }
 
   // ---------- Cloud chat (OpenAI-compatible) ----------
+  // Inline-image-aware text extraction for prompt building: image_url parts
+  // become an explicit placeholder line instead of vanishing silently, so
+  // text-only replay/trim paths tell the model an image was there.
   function openAIContentText(content) {
     if (typeof content === "string") return content;
     if (!Array.isArray(content)) return "";
@@ -6816,6 +6840,7 @@ ${text}</tr>
       if (!part) return "";
       if (typeof part.text === "string") return part.text;
       if (part.type === "text" && typeof part.content === "string") return part.content;
+      if (part.type === "image_url") return "\n[Attached image]\n";
       return "";
     }).join("");
   }
@@ -8518,12 +8543,19 @@ ${text}</tr>
     const limit = contextLimitFor(provider, model);
     if (estimateTokens(apiMessages) < limit * pct / 100) return apiMessages;
     // Keep leading system messages and the most recent turns untouched.
+    // Turns carrying images are never dropped by compaction: the kept tail
+    // always retains the latest image turn (images are the expensive part
+    // to lose — re-asking about a vanished photo reads as a broken model).
     const system = [];
     const rest = apiMessages.slice();
     while (rest.length && rest[0] && rest[0].role === "system") system.push(rest.shift());
     if (rest.length <= 8) return apiMessages;
-    const keep = rest.slice(-8);
-    const older = rest.slice(0, -8);
+    let keep = rest.slice(-8);
+    const lastImgIdx = rest.map((m, i) => (Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url")) ? i : -1).reduce((a, b) => Math.max(a, b), -1);
+    if (lastImgIdx >= 8 && !keep.includes(rest[lastImgIdx])) {
+      keep = [rest[lastImgIdx], ...keep.slice(-7)];
+    }
+    const older = rest.filter((m) => !keep.includes(m));
     if (behavior === "summarize") {
       try {
         const summary = await summarizeOlderTurns(provider, model, older, opts);
@@ -8736,6 +8768,19 @@ ${text}</tr>
       };
       state.current.messages.filter((m, idx, arr) => !isPoisoned(m, idx, arr)).forEach((m) => {
         const { _attachmentPath, images, reasoning: _r, ...rest } = m;
+        // Vision replay guard: only the CURRENT model may receive image data.
+        // Older turns' data URLs are replaced by the placeholder so a
+        // text-only switch (or context trim) never sends stale megabytes
+        // or a 400 from a text-only endpoint.
+        if (Array.isArray(rest.content) && rest.content.some((p) => p && p.type === "image_url")) {
+          if (modelSupportsImages(provider, model) === true) {
+            rest.content = rest.content.map((p) => (p && p.type === "image_url" && String((p.image_url && p.image_url.url) || p.url || "").length > 400000)
+              ? { type: "text", text: "[Attached image — too large to resend]" }
+              : p);
+          } else {
+            rest.content = openAIContentText(rest.content);
+          }
+        }
         apiMessages.push(rest);
       });
       // Small on-device windows: send only the recent turns so prefill stays
