@@ -4813,8 +4813,8 @@ ${text}</tr>
       endpoint:"https://ai-gateway.kilo.ai/api/v1/chat/completions",
       hint:"No key needed for :free models (anonymous, CORS open). Sign in at kilo.ai only for paid/auto models.",
       models:[
+        {id:"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",label:"Nemotron 3 Nano Omni (free, vision)",vision:true,free:true},
         {id:"nvidia/nemotron-3.5-lightning:free",label:"Nemotron 3.5 Lightning (free)",vision:false,free:true},
-        {id:"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",label:"Nemotron 3 Nano Omni (free)",vision:true,free:true},
         {id:"reflection/beam-free",label:"Beam (free)",vision:false,free:true}]},
     agnes: { id:"agnes", label:"Agnes AI (FREE)", type:"openai", needsKey:true, auth:"bearer",
       endpoint:"https://apihub.agnes-ai.com/v1/chat/completions",
@@ -8652,8 +8652,15 @@ ${text}</tr>
       return;
     }
     if (state.pendingAttachment && (state.pendingAttachment.type || "").startsWith("image/") && modelSupportsImages(provider, currentModel()) === false && !nativeProviderAllowsImages(provider)) {
-      alert(friendlyModelName(provider, currentModel()) + " মডেলটি ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Google Gemini / OpenAI-এর ভিশন মডেল বেছে নিন।");
-      return;
+      // Auto-route instead of blocking: if this provider has a vision model,
+      // the request goes there for this turn (with a visible notice). The
+      // user's selected text model stays selected for text turns.
+      const visionAlt = firstVisionModelId(provider);
+      if (!visionAlt) {
+        alert(friendlyModelName(provider, currentModel()) + " মডেলটি ছবি পড়তে পারে না।\n\nছবিটা সরিয়ে টেক্সটে লিখুন, অথবা Google Gemini / OpenAI-এর ভিশন মডেল বেছে নিন।");
+        return;
+      }
+      state._visionRouteModel = visionAlt;
     }
 
     if (!state.current) newConversation();
@@ -8768,12 +8775,14 @@ ${text}</tr>
       };
       state.current.messages.filter((m, idx, arr) => !isPoisoned(m, idx, arr)).forEach((m) => {
         const { _attachmentPath, images, reasoning: _r, ...rest } = m;
-        // Vision replay guard: only the CURRENT model may receive image data.
-        // Older turns' data URLs are replaced by the placeholder so a
-        // text-only switch (or context trim) never sends stale megabytes
-        // or a 400 from a text-only endpoint.
+        // Vision replay guard: only a vision-capable CURRENT model (including
+        // the auto-routed one for this turn) may receive image data. Older
+        // turns' data URLs are replaced by the placeholder so a text-only
+        // switch (or context trim) never sends stale megabytes or a 400
+        // from a text-only endpoint.
         if (Array.isArray(rest.content) && rest.content.some((p) => p && p.type === "image_url")) {
-          if (modelSupportsImages(provider, model) === true) {
+          const routeModel = state._visionRouteModel || model;
+          if (modelSupportsImages(provider, routeModel) === true) {
             rest.content = rest.content.map((p) => (p && p.type === "image_url" && String((p.image_url && p.image_url.url) || p.url || "").length > 400000)
               ? { type: "text", text: "[Attached image — too large to resend]" }
               : p);
@@ -8794,6 +8803,14 @@ ${text}</tr>
       }
       const tempCap = personaTempCap();
       const opts = { model, stream: state.settings.streaming, signal: state.abortController.signal, temperature: tempCap == null ? state.settings.temperature : Math.min(state.settings.temperature, tempCap), max_tokens: state.settings.maxTokens };
+      // Vision auto-route: a photo turn goes to this provider's vision model
+      // even when a text model is selected (notice shown, selection kept).
+      let visionRouteModel = "";
+      if (state._visionRouteModel && modelSupportsImages(provider, state._visionRouteModel) === true) {
+        visionRouteModel = state._visionRouteModel;
+        opts.model = visionRouteModel;
+      }
+      state._visionRouteModel = "";
       // Context management: summarize/trim older turns before they overflow the
       // model's window. Only the outgoing request changes; saved history stays.
       const compactedMessages = await compactMessages(apiMessages, provider, model, opts);
@@ -8810,6 +8827,11 @@ ${text}</tr>
       let responseProvider = provider;
       let responseModel = model;
       let fallbackNotice = "";
+      if (visionRouteModel) {
+        responseModel = visionRouteModel;
+        fallbackNotice = "_(ছবির জন্য vision মডেল **" + friendlyModelName(provider, visionRouteModel) + "** দিয়ে উত্তর দেওয়া হচ্ছে — তোমার নির্বাচিত মডেল " + friendlyModelName(provider, model) + " টেক্সটের জন্য আগের মতোই থাকবে।)_\n\n";
+        contentDiv.innerHTML = renderMarkdown(fallbackNotice);
+      }
 
       // Coalesce streaming paints: re-parsing the whole accumulated answer on
       // every token chunk is the main-thread jank that feels like a slow
