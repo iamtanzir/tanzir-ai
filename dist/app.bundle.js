@@ -4803,6 +4803,16 @@ ${text}</tr>
         {id:"qwen3-coder",label:"Qwen3 Coder (free)",vision:false,free:true},
         {id:"kimi-k2",label:"Kimi K2 (free)",vision:false,free:true},
         {id:"glm-4.6",label:"GLM 4.6 (free)",vision:false,free:true}]},
+    // Kilo AI Gateway — verified live (14 Dec 2026): :free models answer
+    // anonymously with CORS `*`, no key, no card. Paid/auto models 401
+    // without an account, so only :free ids are listed as built-ins.
+    kilo: { id:"kilo", label:"Kilo AI Gateway (FREE, no key)", type:"openai", needsKey:false, auth:"none",
+      endpoint:"https://ai-gateway.kilo.ai/api/v1/chat/completions",
+      hint:"No key needed for :free models (anonymous, CORS open). Sign in at kilo.ai only for paid/auto models.",
+      models:[
+        {id:"nvidia/nemotron-3.5-lightning:free",label:"Nemotron 3.5 Lightning (free)",vision:false,free:true},
+        {id:"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",label:"Nemotron 3 Nano Omni (free)",vision:true,free:true},
+        {id:"reflection/beam-free",label:"Beam (free)",vision:false,free:true}]},
     agnes: { id:"agnes", label:"Agnes AI (FREE)", type:"openai", needsKey:true, auth:"bearer",
       endpoint:"https://apihub.agnes-ai.com/v1/chat/completions",
       // Agnes' OpenAI-compatible gateway is strict about optional fields: it does
