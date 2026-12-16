@@ -14,6 +14,11 @@ always match; `npm run build` enforces it with `scripts/check-versions.js`.
   In-app downloader (progress / pause / resume) permission থাকা build-এ
   আগের মতোই কাজ করে, কিন্তু default GitHub APK-তে install ধাপটা
   ব্রাউজারের।
+- 🗣️ **Continuity ও ভাষার guardrail শক্ত** — multi-turn চ্যাটে মডেল আর বলতে
+  পারবে না "এই চ্যাটের মেমোরি নেই": সব আগের message context-এ আছে, আগের কথা
+  জিজ্ঞেস করলে হুবহু উদ্ধৃত করবে; একই address form (আপনি/তুমি), সম্পূর্ণ
+  বাক্য, আর বাংলা লেখায় বানানো English শব্দ নয়। `skills.json`-এর
+  conversation/language correction-ও একইভাবে আপডেট হয়েছে।
 - 🐛 **Updater dead-end fix** — APK download হয়ে গেলেও install-এর আগে
   permission আবার check হয়, তাই blocked intent-এ আটকে থাকে না।
 - 🧪 Play-flavor test APK (`downloads/MrRobot-NoInstallPermission-test.apk`)

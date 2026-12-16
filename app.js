@@ -1344,12 +1344,19 @@ async function saveIndex() {
 async function loadConv(id) {
   try { return await window.tanzirDB.get(CONV_KEY(id)); } catch (e) { return null; }
 }
+let _convSaveWarned = false;
 async function saveConv(conv, options) {
   if (!(options && options.preserveTimestamp)) conv.updatedAt = Date.now();
   try {
     await window.tanzirDB.set(CONV_KEY(conv.id), conv);
   } catch (e) {
+    // A silent failure here means the chat looks saved but is gone after a
+    // restart. Say it once, loudly, instead of only logging it.
     console.warn("Could not save conversation:", e);
+    if (!_convSaveWarned) {
+      _convSaveWarned = true;
+      alert("চ্যাটটি ডিভাইসে সেভ করা যায়নি (স্টোরেজ সমস্যা): " + ((e && e.message) || e) + "\n\nফাঁকা জায়গা করুন বা পুরোনো চ্যাট মুছে আবার চেষ্টা করুন।");
+    }
     return;
   }
   const entry = state.conversations.find((c) => c.id === conv.id);
@@ -4012,7 +4019,7 @@ async function sendMessage() {
       if (personaLine) systemPrompt += "\n\nCharacter: " + personaLine;
       // Never greet twice: if the assistant already replied in this chat, suppress the salam.
       if (state.current.messages.some((m) => m.role === "assistant")) {
-        systemPrompt += "\n\nCRITICAL: This is a continuing conversation. Do NOT greet the user again. Do NOT say 'Assalamu Alaikum', 'Hello', 'How can I help you', or any introduction. Do NOT repeat your name. Start directly with the answer. Match the user's language exactly.";
+        systemPrompt += "\n\nCRITICAL: This is a continuing conversation. Do NOT greet the user again. Do NOT say 'Assalamu Alaikum', 'Hello', 'How can I help you', or any introduction. Do NOT repeat your name. Start directly with the answer. Match the user's language exactly. All earlier messages are in your context: never claim you have no memory of this chat, and if asked what was said before, quote the actual earlier message instead of guessing. Keep one address form (আপনি or তুমি) for the whole chat. Finish every sentence, and never insert invented English words into Bengali text.";
       }
       // Live runtime facts: the model must not guess which provider/model it is or
       // whether the selected model can read images.
@@ -6430,6 +6437,10 @@ async function loadBundledModelCatalog() {
 
 // ---------- Init ----------
 async function init() {
+  // Chats live in IndexedDB (app data), which survives app updates and
+  // "Clear cache" on Android. Ask the engine to mark this origin's storage
+  // persistent so it is never evicted under storage pressure either.
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
   // Skin first: the inline bootstrap already picked the saved theme before
   // paint; this re-applies validated values (and the accent palette).
   loadAppearance();
