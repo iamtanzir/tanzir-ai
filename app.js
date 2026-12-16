@@ -4613,7 +4613,8 @@ function wireEvents() {
   if (freePrivateAiBtn) freePrivateAiBtn.addEventListener("click", () => { if (window.innerWidth <= 768) closeSidebar(); });
   $("#closeProvidersBtn").addEventListener("click", () => { $("#providersModal").style.display = "none"; });
   $("#developerBtn").addEventListener("click", () => { closeSidebar(); openModal("developerModal"); });
-  $("#reloadUpdateBtn").addEventListener("click", applyUpdateAndReload);
+  // Never let an update-path rejection escape as an unhandled error.
+  $("#reloadUpdateBtn").addEventListener("click", () => { applyUpdateAndReload().catch((e) => console.warn("[update]", e)); });
   const skillsListEl = $("#skillsList");
   if (skillsListEl) skillsListEl.addEventListener("click", (e) => {
     const b = e.target.closest ? e.target.closest("[data-skill-toggle]") : null;
@@ -6082,7 +6083,7 @@ function isNativeApp() {
 function nativeInstallerPlugin() {
   return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ApkInstaller) || null;
 }
-let nativeUpdate = { version: "", busy: false, cancelled: false, apkReady: false, paused: false };
+let nativeUpdate = { version: "", busy: false, cancelled: false, apkReady: false, paused: false, installTried: false };
 // "play" when the app was installed from Google Play (updates must go through
 // the Play Store), otherwise "direct" (GitHub APK installs use the updater).
 let updateChannel = "direct";
@@ -6135,12 +6136,12 @@ function showUpdateToast(version, notes) {
   // A previous toast may have a pending hide timer; cancel it or it would set
   // hidden=true right after this new toast is shown.
   if (updateToastHideTimer) { clearTimeout(updateToastHideTimer); updateToastHideTimer = null; }
-  if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false };
+  if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false, installTried: false };
   const summary = $("#updateSummary");
   if (summary) summary.textContent = native
     ? (updateChannel === "play"
       ? "নতুন version পাওয়া গেছে! Google Play থেকে update করুন — আপনার চ্যাট হিস্টোরি মুছবে না।"
-      : "নতুন APK ডাউনলোড করে ইনস্টল করুন। Android ইনস্টলের শেষ ধাপে একবার Confirm চাপতে হবে — আপনার চ্যাট হিস্টোরি মুছবে না।")
+      : "নতুন APK ডাউনলোড হবে, তারপর Android-এর installer খুলবে — সেখানে একবার Install চাপুন। আপনার চ্যাট হিস্টোরি মুছবে না।")
     : "সর্বশেষ ফিচার ও ফিক্স পেতে অ্যাপটি Reload করুন। আপনার চ্যাট হিস্টোরি মুছবে না।";
   const reloadBtn = $("#reloadUpdateBtn");
   if (reloadBtn && !nativeUpdate.busy) {
@@ -6276,7 +6277,7 @@ async function runNativeUpdate(auto) {
     return;
   }
   const version = (($("#updateVersion") || {}).textContent || "").replace(/^v/, "");
-  if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false };
+  if (nativeUpdate.version !== version) nativeUpdate = { version, busy: false, cancelled: false, apkReady: false, paused: false, installTried: false };
   if (nativeUpdate.busy) {
     // Second tap on the SAME button while downloading = Pause. There is
     // deliberately no separate Pause button beside the main action (user
@@ -6285,32 +6286,51 @@ async function runNativeUpdate(auto) {
     return;
   }
   if (auto && nativeUpdate.cancelled) return;
-  // This build ships without REQUEST_INSTALL_PACKAGES (Play Protect flags
-  // sideloaded apps that can install APKs). When the install allowance is
-  // missing, the update is handed to the SYSTEM BROWSER instead: it downloads
-  // the APK and installs it as the installer's source. Nothing here installs
-  // silently either way.
+  // The update always downloads in-app first (progress, pause, resume), then
+  // hands the APK to the SYSTEM installer (ACTION_VIEW) where the user taps
+  // Install. This build ships without REQUEST_INSTALL_PACKAGES (Play Protect
+  // flags sideloaded apps that can install APKs), so if the installer cannot
+  // be reached the next tap offers the system browser instead, which downloads
+  // and installs it as the installer's source. Nothing installs silently.
   const canInstallNow = async () => {
     let can = null;
     try { can = await plugin.canInstall(); } catch (e) {}
     return !!(can && can.allowed);
   };
-  const offerBrowserUpdate = async () => {
-    if (auto) return;
-    const go = confirm("এই build-এ অ্যাপ নিজে update install করতে পারে না।\n\nব্রাউজার থেকে download করে install করবেন?");
-    if (!go) return;
-    try { await plugin.openUpdateUrl({ url: NATIVE_APK_URL }); }
+  const openInBrowser = async () => {
+    try { await plugin.openUpdateUrl({ url: NATIVE_APK_URL }); return true; }
     catch (e) {
-      try { window.open(NATIVE_APK_URL, "_system"); }
-      catch (e2) { alert("ব্রাউজার খোলা যায়নি: " + (e && (e.message || e))); }
+      // Old build without openUpdateUrl (or a bridge error): a same-page
+      // anchor is the safest way to hand the URL to the browser; never
+      // window.open (the WebView can drop it or crash on it).
+      try {
+        const a = document.createElement("a");
+        a.href = NATIVE_APK_URL; a.target = "_blank"; a.rel = "noopener";
+        document.body.appendChild(a); a.click(); a.remove();
+        return true;
+      } catch (e2) {
+        alert("ব্রাউজার খোলা যায়নি। নিজে ডাউনলোড করুন:\n" + NATIVE_APK_URL);
+        return false;
+      }
     }
   };
+  const offerBrowserUpdate = async () => {
+    if (auto) return;
+    const go = confirm("System installer খোলা যায়নি।\n\nব্রাউজার থেকে download করে install করবেন?");
+    if (go) await openInBrowser();
+  };
   if (nativeUpdate.apkReady) {
-    if (!(await canInstallNow())) { await offerBrowserUpdate(); return; }
-    try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
+    // First tap: system installer. Second tap (installer was blocked or
+    // closed): browser route, so the user always has a way forward.
+    if (nativeUpdate.installTried || !(await canInstallNow())) { await offerBrowserUpdate(); return; }
+    nativeUpdate.installTried = true;
+    try {
+      await plugin.install({ fileName: NATIVE_APK_FILE });
+      const s = $("#updateSummary");
+      if (s) s.textContent = "System installer খুলেছে — Install চাপুন। আটকে গেলে বন্ধ করে আবার এই বাটন চাপুন, তখন ব্রাউজার দিয়ে চেষ্টা হবে।";
+    } catch (e) { await offerBrowserUpdate(); }
     return;
   }
-  if (!(await canInstallNow())) { await offerBrowserUpdate(); return; }
   nativeUpdate.busy = true;
   nativeUpdate.paused = false;
   nativeUpdate.cancelled = false;
@@ -6360,7 +6380,11 @@ async function runNativeUpdate(auto) {
     nativeUpdate.apkReady = true;
     paintUpdateProgress(Number(downloadResult && downloadResult.bytes) || lastReceived, lastTotal, "ডাউনলোড সম্পন্ন");
     if (btn) { btn.disabled = false; btn.textContent = "Install now"; }
-    if (!nativeUpdate.cancelled) await plugin.install({ fileName: NATIVE_APK_FILE });
+    if (!nativeUpdate.cancelled) {
+      nativeUpdate.installTried = true;
+      try { await plugin.install({ fileName: NATIVE_APK_FILE }); }
+      catch (e) { await offerBrowserUpdate(); }
+    }
   } catch (e) {
     const msg = String((e && e.message) || e);
     const wasCancelled = nativeUpdate.cancelled || /cancel/i.test(msg);

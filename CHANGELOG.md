@@ -19,6 +19,11 @@ always match; `npm run build` enforces it with `scripts/check-versions.js`.
   জিজ্ঞেস করলে হুবহু উদ্ধৃত করবে; একই address form (আপনি/তুমি), সম্পূর্ণ
   বাক্য, আর বাংলা লেখায় বানানো English শব্দ নয়। `skills.json`-এর
   conversation/language correction-ও একইভাবে আপডেট হয়েছে।
+- 🔄 **Update flow পরিষ্কার** — আগে in-app download (progress / pause /
+  resume), তারপর APK system installer-এ handoff (`ACTION_VIEW`) যেখানে
+  user নিজে Install চাপে। Installer আটকে গেলে বা বন্ধ করলে একই বাটনে
+  দ্বিতীয় চাপে ব্রাউজার fallback। Update path-এর কোনো error আর unhandled
+  থেকে crash করবে না।
 - 🐛 **Updater dead-end fix** — APK download হয়ে গেলেও install-এর আগে
   permission আবার check হয়, তাই blocked intent-এ আটকে থাকে না।
 - 🧪 Play-flavor test APK (`downloads/MrRobot-NoInstallPermission-test.apk`)
