@@ -44,9 +44,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Allows the in-app updater to open the system APK installer. The user
-         still confirms each install; Android has no silent install. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- No REQUEST_INSTALL_PACKAGES on purpose (owner decision, 16 Dec 2026):
+         Play Protect flags sideloaded apps that can install APKs. Updates are
+         downloaded and installed by the system browser instead, so this app
+         never requests the install permission. -->
     <!-- Keeps a model download running while the app is in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

@@ -4,7 +4,24 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.48 — 15 Dec 2026 (current stable)
+## v1.1.49 — 16 Dec 2026 (current stable)
+
+- 🛡️ **Play Protect আর "harmful app" দেখায় না** (ফোনে যাচাই করা) — Android
+  build আর `REQUEST_INSTALL_PACKAGES` (অন্য APK ইনস্টল করার অনুমতি) চায় না;
+  এই permission-টাই sideload করা app-কে dropper-এর মতো দেখাত। এখন update
+  হলে app নিজে install করার বদলে **system browser-এ হ্যান্ডঅফ** করে
+  (`openUpdateUrl`), ব্রাউজার নিজে APK download করে install করে।
+  In-app downloader (progress / pause / resume) permission থাকা build-এ
+  আগের মতোই কাজ করে, কিন্তু default GitHub APK-তে install ধাপটা
+  ব্রাউজারের।
+- 🐛 **Updater dead-end fix** — APK download হয়ে গেলেও install-এর আগে
+  permission আবার check হয়, তাই blocked intent-এ আটকে থাকে না।
+- 🧪 Play-flavor test APK (`downloads/MrRobot-NoInstallPermission-test.apk`)
+  দিয়ে যাচাই হয়েছে: permission ছাড়া Play Protect "No harmful apps found"
+  দেখায়।
+- 🛠️ Service worker cache: `tanzir-ai-v76`.
+
+## v1.1.48 — 15 Dec 2026
 
 - 👁️ **Vision, fixed end-to-end** — Kilo AI Gateway-এর default মডেল এখন
   **Nemotron 3 Nano Omni (:free, vision)** — keyless, card ছাড়া, live-verified।

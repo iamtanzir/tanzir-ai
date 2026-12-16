@@ -4,9 +4,9 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.48";
+const APP_VERSION = "1.1.49";
 const APP_CHANNEL = "Stable";
-const APP_RELEASE_DATE = "15 Dec 2026";
+const APP_RELEASE_DATE = "16 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
 const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -6278,26 +6278,32 @@ async function runNativeUpdate(auto) {
     return;
   }
   if (auto && nativeUpdate.cancelled) return;
-  // The APK is only ever handed to the SYSTEM installer (ACTION_VIEW) — the
-  // user confirms the install there; nothing installs silently. The handoff
-  // needs the "install unknown apps" allowance, so check it before both the
-  // download and the install step instead of dead-ending on a blocked intent.
-  const ensureCanInstall = async () => {
+  // This build ships without REQUEST_INSTALL_PACKAGES (Play Protect flags
+  // sideloaded apps that can install APKs). When the install allowance is
+  // missing, the update is handed to the SYSTEM BROWSER instead: it downloads
+  // the APK and installs it as the installer's source. Nothing here installs
+  // silently either way.
+  const canInstallNow = async () => {
     let can = null;
     try { can = await plugin.canInstall(); } catch (e) {}
-    if (can && can.allowed) return true;
-    if (!auto) {
-      const go = confirm("Android-এ এই অ্যাপকে APK ইনস্টল করার অনুমতি দিতে হবে।\n\nSettings খুলবেন? এখানে \"Allow from this source\" চালু করুন।");
-      if (go) { try { await plugin.openInstallSettings(); } catch (e) {} }
+    return !!(can && can.allowed);
+  };
+  const offerBrowserUpdate = async () => {
+    if (auto) return;
+    const go = confirm("এই build-এ অ্যাপ নিজে update install করতে পারে না।\n\nব্রাউজার থেকে download করে install করবেন?");
+    if (!go) return;
+    try { await plugin.openUpdateUrl({ url: NATIVE_APK_URL }); }
+    catch (e) {
+      try { window.open(NATIVE_APK_URL, "_system"); }
+      catch (e2) { alert("ব্রাউজার খোলা যায়নি: " + (e && (e.message || e))); }
     }
-    return false;
   };
   if (nativeUpdate.apkReady) {
-    if (!(await ensureCanInstall())) return;
+    if (!(await canInstallNow())) { await offerBrowserUpdate(); return; }
     try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
     return;
   }
-  if (!(await ensureCanInstall())) return;
+  if (!(await canInstallNow())) { await offerBrowserUpdate(); return; }
   nativeUpdate.busy = true;
   nativeUpdate.paused = false;
   nativeUpdate.cancelled = false;

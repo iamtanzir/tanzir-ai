@@ -217,7 +217,7 @@ gh workflow run release-all.yml -f tag=<existing tag>
 | `Failed to fetch` with OpenCode Zen | Expected CORS block — chat automatically answers via FLM Free with a notice |
 | Offline answers are fragments / not Bengali | That model can't write Bengali script — switch to Qwen2.5 0.5B in the Offline AI hub |
 | `API key missing for …` | Open Providers & API keys, paste the key, **Save key**, then send again |
-| Play Protect says "This app may be harmful" | Expected for the sideloaded GitHub APK: it can install its own updates (REQUEST_INSTALL_PACKAGES), which is the same pattern as a dropper, so Play Protect warns on unknown sideloads. The Google Play build strips that permission and is Play-signed. On the warning screen tap the app and choose to keep it, or install from Google Play. |
+| Play Protect says "This app may be harmful" | The GitHub APK no longer requests the APK-install permission (that permission is what Play Protect reacts to). Updates are handed to the system browser, which downloads and installs them. If a warning still appears it is the generic unknown-sideload warning: tap the app and choose to keep it, or install from Google Play. |
 | Photo won't attach / "ছবি পড়তে পারে না" | That model/provider has no vision model — pick Kilo → Nemotron 3 Nano Omni (free, no key) or any model marked vision; with a vision sibling in the same provider the photo turn auto-routes instead of failing |
 | History looks empty after reload | Chats are stored per browser/device — check you opened the same browser/PWA you chatted in |
 

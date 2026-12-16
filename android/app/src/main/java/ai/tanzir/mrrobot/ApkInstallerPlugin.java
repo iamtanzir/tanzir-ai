@@ -240,6 +240,28 @@ public class ApkInstallerPlugin extends Plugin {
         call.resolve();
     }
 
+    // Opens the update in the system browser. Used when this build has no
+    // install permission (Play Protect-clean profile): the browser is the
+    // installer's source, downloads the APK and installs it itself.
+    @PluginMethod
+    public void openUpdateUrl(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) {
+            call.reject("url required");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("opened", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Could not open browser: " + e.getMessage(), e);
+        }
+    }
+
     @PluginMethod
     public void install(PluginCall call) {
         String fileName = call.getString("fileName", "update.apk");
