@@ -11018,19 +11018,26 @@ ${text}</tr>
       return;
     }
     if (auto && nativeUpdate.cancelled) return;
-    if (nativeUpdate.apkReady) {
-      try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
-      return;
-    }
-    let can = null;
-    try { can = await plugin.canInstall(); } catch (e) {}
-    if (!can || !can.allowed) {
+    // The APK is only ever handed to the SYSTEM installer (ACTION_VIEW) — the
+    // user confirms the install there; nothing installs silently. The handoff
+    // needs the "install unknown apps" allowance, so check it before both the
+    // download and the install step instead of dead-ending on a blocked intent.
+    const ensureCanInstall = async () => {
+      let can = null;
+      try { can = await plugin.canInstall(); } catch (e) {}
+      if (can && can.allowed) return true;
       if (!auto) {
         const go = confirm("Android-এ এই অ্যাপকে APK ইনস্টল করার অনুমতি দিতে হবে।\n\nSettings খুলবেন? এখানে \"Allow from this source\" চালু করুন।");
         if (go) { try { await plugin.openInstallSettings(); } catch (e) {} }
       }
+      return false;
+    };
+    if (nativeUpdate.apkReady) {
+      if (!(await ensureCanInstall())) return;
+      try { await plugin.install({ fileName: NATIVE_APK_FILE }); } catch (e) { if (!auto) alert("Installer খোলা যায়নি: " + (e && (e.message || e))); }
       return;
     }
+    if (!(await ensureCanInstall())) return;
     nativeUpdate.busy = true;
     nativeUpdate.paused = false;
     nativeUpdate.cancelled = false;
