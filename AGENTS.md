@@ -109,6 +109,15 @@ Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
   carry a preset/catalog label, banner must show the full repo URL +
   platform row. Never print a count not derived from shipped code or a
   live source in the same session.
+- **One throwing render blocked a whole modal (Android, 15 Dec 2026).**
+  `renderNativeHub()` read `ram` inside `fitOf` before `const ram` was
+  initialised (temporal dead zone) → ReferenceError only on the native
+  path, and Settings never opened because `display = flex` ran after the
+  renders. Web builds stayed green, so only a phone could see it.
+  Rules: (1) modal opening goes through `openModal()` — show first, then
+  each render isolated in try/catch; (2) every native-path render needs a
+  fake-DOM regression test (`tests/native-hub.test.mjs`); (3) never call
+  a closure that reads a `const` declared later in the same scope.
 - **A catalog entry can outlive its service.** OmniRoute's public API
   (`https://omniroute.online/v1/*`) silently became a marketing site (404
   HTML) and the FLM failover still pointed at it. Prevention is now

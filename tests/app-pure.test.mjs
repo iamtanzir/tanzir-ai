@@ -80,6 +80,30 @@ test("estimateTokens counts text and image placeholders", () => {
   assert.equal(app.estimateTokens(withImage), Math.ceil((4 + "\n[Attached image]\n".length) / 4));
 });
 
+test("runSafely isolates a failing panel render", () => {
+  const app = loadFromApp(["runSafely"], { console: { warn() {}, log() {} } });
+  assert.equal(app.runSafely(() => 42), 42);
+  assert.equal(app.runSafely(() => { throw new Error("boom"); }, "panel"), undefined);
+});
+
+test("openModal shows the modal even when a render throws", () => {
+  const modal = { style: {} };
+  const app = loadFromApp(["runSafely", "openModal"], {
+    console: { warn() {}, log() {} },
+    $: (sel) => (sel === "#settingsModal" ? modal : null),
+  });
+  let secondRan = 0;
+  const ok = app.openModal("settingsModal", [
+    () => { throw new Error("boom"); },
+    () => { secondRan++; },
+  ]);
+  assert.equal(ok, true);
+  assert.equal(modal.style.display, "flex");
+  assert.equal(secondRan, 1);
+  // A missing modal is a no-op, not a crash.
+  assert.equal(app.openModal("missingModal", [() => { throw new Error("never runs"); }]), false);
+});
+
 test("mdNormalizeBaseUrl strips slashes and chat path", () => {
   const app = loadFromApp(["mdNormalizeBaseUrl"]);
   assert.equal(app.mdNormalizeBaseUrl("  https://api.example.com/v1/chat/completions/ "), "https://api.example.com/v1");

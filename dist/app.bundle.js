@@ -7787,6 +7787,10 @@ ${text}</tr>
       || String(m.file).toLowerCase().includes(query)
       || String(m.label).toLowerCase().includes(query)
       || String(m.repo || "").toLowerCase().includes(query);
+    // Device RAM must be read BEFORE fitOf below: a `const` referenced by an
+    // earlier-called closure throws ReferenceError (temporal dead zone), which
+    // is what made Settings un-openable inside the Android app.
+    const ram = Number(info.totalRamMb) || Number(info.availMemMb) || 0;
     // Device-fit sections: on a small-RAM phone only models that truly fit
     // are offered for download; everything else lands in a locked section
     // (already-downloaded files stay usable/delete-able). Advisory before,
@@ -7809,7 +7813,6 @@ ${text}</tr>
       el.textContent = title;
       box.appendChild(el);
     };
-    const ram = Number(info.totalRamMb) || Number(info.availMemMb) || 0;
     const card = (meta) => {
       const file = meta.file;
       const downloaded = !!NATIVE_MODELS[file];
@@ -9292,6 +9295,25 @@ ${text}</tr>
   }
 
   // ---------- Events ----------
+  // One failing panel must never block a whole modal. The modal is shown
+  // FIRST, then each render runs isolated in its own try/catch. (Inside the
+  // Android app, Settings once refused to open because renderNativeHub threw
+  // a ReferenceError before `display = flex` was reached.)
+  function runSafely(fn, label) {
+    try {
+      return fn();
+    } catch (e) {
+      console.warn("[panel] " + (label || "render") + " failed:", e);
+      return undefined;
+    }
+  }
+  function openModal(id, renders) {
+    const modal = $("#" + id);
+    if (!modal) return false;
+    modal.style.display = "flex";
+    (renders || []).forEach((render, index) => runSafely(render, id + "#" + index));
+    return true;
+  }
   function wireEvents() {
     // mobile sidebar drawer
     const sidebar = $("#sidebar");
@@ -9317,13 +9339,13 @@ ${text}</tr>
     $("#saveSettingsBtn").addEventListener("click", () => { saveSettings(); $("#settingsModal").style.display = "none"; });
     $("#temperature").addEventListener("input", (e) => { $("#tempVal").textContent = e.target.value; });
 
-    $("#providersBtn").addEventListener("click", () => { closeSidebar(); renderProviderList(); $("#providersModal").style.display = "flex"; });
+    $("#providersBtn").addEventListener("click", () => { closeSidebar(); openModal("providersModal", [renderProviderList]); });
     // "Free Private AI" is a plain link to https://duck.ai/ (opens in a new tab).
     // Just tuck the mobile drawer away; never prevent the navigation itself.
     const freePrivateAiBtn = $("#freePrivateAiBtn");
     if (freePrivateAiBtn) freePrivateAiBtn.addEventListener("click", () => { if (window.innerWidth <= 768) closeSidebar(); });
     $("#closeProvidersBtn").addEventListener("click", () => { $("#providersModal").style.display = "none"; });
-    $("#developerBtn").addEventListener("click", () => { closeSidebar(); $("#developerModal").style.display = "flex"; });
+    $("#developerBtn").addEventListener("click", () => { closeSidebar(); openModal("developerModal"); });
     $("#reloadUpdateBtn").addEventListener("click", applyUpdateAndReload);
     const skillsListEl = $("#skillsList");
     if (skillsListEl) skillsListEl.addEventListener("click", (e) => {
@@ -9484,11 +9506,12 @@ ${text}</tr>
     });
     if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
     const statsBtn = $("#statsBtn");
-    if (statsBtn) statsBtn.addEventListener("click", () => { renderConnectionList(); renderStats(); maybeRenderOfflineHub(); renderSkillsMarket(); $("#settingsModal").style.display = "flex"; });
+    const settingsRenders = () => [renderConnectionList, renderStats, maybeRenderOfflineHub, renderSkillsMarket];
+    if (statsBtn) statsBtn.addEventListener("click", () => { openModal("settingsModal", settingsRenders()); });
     // Always-visible key setup entry: opens Settings straight at the connections.
     const keyTopBtn = $("#apiKeyBtnTop");
     if (keyTopBtn) keyTopBtn.addEventListener("click", () => {
-      renderConnectionList(); renderStats(); maybeRenderOfflineHub(); renderSkillsMarket(); $("#settingsModal").style.display = "flex";
+      openModal("settingsModal", settingsRenders());
       requestAnimationFrame(() => {
         const target = $("#connDivider") || $("#connectionList");
         if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -9525,7 +9548,8 @@ ${text}</tr>
       saveProviderKey(state.provider, "");
     });
     $("#settingsBtn").addEventListener("click", () => {
-      closeSidebar(); renderConnectionList(); renderStats(); maybeRenderOfflineHub(); renderSkillsMarket(); $("#settingsModal").style.display = "flex";
+      closeSidebar();
+      openModal("settingsModal", settingsRenders());
       requestAnimationFrame(() => {
         const target = $("#connDivider") || $("#connectionList");
         if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });

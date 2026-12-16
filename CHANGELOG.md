@@ -17,6 +17,14 @@ always match; `npm run build` enforces it with `scripts/check-versions.js`.
   (আকার/token ফুলে ওঠা বন্ধ), auto-compaction সর্বশেষ image turn সবসময়
   kept tail-এ রাখে। ছবি পাঠানোর আগে 1024px long-edge JPEG (q0.8) হয়ে যায়
   — একই readable detail, অনেক কম vision token।
+- 🐛 **Android-এ Settings আর আটকাবে না** — `renderNativeHub()`-এর ভেতরে
+  `fitOf` ফাংশন `ram` ভেরিয়েবল পড়ত তার `const` ঘোষণার আগেই (temporal
+  dead zone) → native app-এ ReferenceError, আর Settings modal খোলার আগেই
+  fail করত। এখন RAM আগে পড়া হয়, আর **সব প্ল্যাটফর্মের জন্য** modal-open
+  hardened: modal আগে দেখানো হয়, তারপর প্রতিটি panel আলাদা try/catch-এ
+  render হয় (`openModal()`) — এক panel ভাঙলে পুরো Settings আর আটকাবে না।
+  নতুন regression test (`tests/native-hub.test.mjs`) fake DOM-এ আসল
+  `renderNativeHub()` চালায়, তাই এই শ্রেণীর ভুল ফোনে পৌঁছানোর আগেই ধরা পড়বে।
 - 🧭 **OmniRoute এখন local gateway** — omniroute.online-এর public API আর নেই
   (marketing site 404 হয়ে গেছে, live probe-এ ধরা পড়েছে); entry এখন
   `localhost:20128`-এ নিজের key দিয়ে চলে (upstream README অনুযায়ী),

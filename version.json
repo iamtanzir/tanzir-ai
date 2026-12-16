@@ -7,6 +7,7 @@
   "notes": [
     "👁️ Vision upgrade: Kilo-তে default এখন Nemotron 3 Nano Omni (:free, vision, no key)। ছবি attach করলে text মডেল সিলেক্ট থাকলেও vision মডেলে auto-route হবে।",
     "🛠️ পুরোনো ছবি replay/compaction-এ আর হারাবে না; বড় ছবি resize হয়ে কম token খরচ করবে।",
+    "🐛 Android অ্যাপে Settings খুলত না — fixed। এখন কোনো panel render fail হলেও Settings খুলবে।",
     "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v72)।"
   ]
 }
