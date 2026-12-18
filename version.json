@@ -1,12 +1,12 @@
 {
-  "version": "1.1.49",
+  "version": "1.1.50",
   "channel": "Stable",
-  "date": "2026-12-16",
-  "released": "16 Dec 2026",
-  "note": "Stable release v1.1.49 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
+  "date": "2026-12-18",
+  "released": "18 Dec 2026",
+  "note": "Stable release v1.1.50 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
   "notes": [
-    "🛡️ Play Protect আর app-কে \"harmful\" হিসেবে দেখাবে না: অ্যাপ আর নিজে APK install করার অনুমতি চায় না।",
-    "🔄 Update এলে ব্রাউজার থেকে download ও install হবে (progress / pause / resume সহ downloader আগের মতোই)।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v76)।"
+    "🆓 FreeAI provider যোগ হয়েছে: free token দিয়ে ৩৮৮টা free model, মিনিটে ১০০ request, daily cap নেই।",
+    "⚠️ FreeAI-র API এ CORS নেই — call fail হলে chat স্বয়ংক্রিয়ভাবে FLM Free-তে failover হবে।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v79)।"
   ]
 }

@@ -4,9 +4,9 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.49";
+const APP_VERSION = "1.1.50";
 const APP_CHANNEL = "Stable";
-const APP_RELEASE_DATE = "16 Dec 2026";
+const APP_RELEASE_DATE = "18 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
 const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -55,6 +55,15 @@ const BUILTIN_PROVIDERS = {
       {id:"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",label:"Nemotron 3 Nano Omni (free, vision)",vision:true,free:true},
       {id:"nvidia/nemotron-3.5-lightning:free",label:"Nemotron 3.5 Lightning (free)",vision:false,free:true},
       {id:"reflection/beam-free",label:"Beam (free)",vision:false,free:true}]},
+  // FreeAI by Cheaper Inference (freeai.com) — free OpenAI-compatible API
+  // with a free token from Settings → API (388 free models advertised,
+  // 100 requests/min, no daily cap). Verified 18 Dec 2026: /models and chat
+  // answer 401 without a token, and the API sends no CORS headers for our
+  // origin, so a browser/WebView chat fails over to FLM with a notice.
+  freeai: { id:"freeai", label:"FreeAI (FREE models)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
+    endpoint:"https://www.freeai.com/api/v1/chat/completions",
+    hint:"freeai.com → Settings → API → Create token (free)। নোট: browser/WebView থেকে CORS block হতে পারে — সেক্ষেত্রে FLM Free দিয়ে উত্তর আসবে।",
+    models:[{id:"auto/coding:free",label:"Auto (best free model)",vision:false,free:true}]},
   agnes: { id:"agnes", label:"Agnes AI (FREE)", type:"openai", needsKey:true, auth:"bearer",
     endpoint:"https://apihub.agnes-ai.com/v1/chat/completions",
     // Agnes' OpenAI-compatible gateway is strict about optional fields: it does

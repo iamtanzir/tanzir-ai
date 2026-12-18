@@ -4,7 +4,16 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.49 — 16 Dec 2026 (current stable)
+## v1.1.50 — 18 Dec 2026 (current stable)
+
+- 🆓 **FreeAI provider যোগ হয়েছে** (41তম built-in) — freeai.com-এর
+  OpenAI-compatible API: free token (Settings → API), ৩৮৮টা free model,
+  মিনিটে ১০০ request, daily cap নেই। সতর্কতা: ওদের API আমাদের origin-এর
+  জন্য CORS header দেয় না (live যাচাই), তাই browser/WebView-এ call
+  ব্যর্থ হলে chat স্বয়ংক্রিয়ভাবে FLM Free-তে failover হবে — dead-end নয়।
+- 🛠️ Service worker cache: `tanzir-ai-v79`.
+
+## v1.1.49 — 16 Dec 2026
 
 - 🛡️ **Play Protect আর "harmful app" দেখায় না** (ফোনে যাচাই করা) — Android
   build আর `REQUEST_INSTALL_PACKAGES` (অন্য APK ইনস্টল করার অনুমতি) চায় না;

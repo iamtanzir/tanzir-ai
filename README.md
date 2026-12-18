@@ -94,12 +94,14 @@ Uploading to stores yourself? See [store/STORES.md](./store/STORES.md).
 
 ## 🔌 Providers
 
-40 built-in providers, 305+ one-tap presets from the live models.dev catalog, plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
+41 built-in providers, 305+ one-tap presets from the live models.dev catalog, plus unlimited custom OpenAI-compatible endpoints (Settings → Providers & API keys → Custom provider).
 
 - **No key needed:** FLM Free (default, auto-router over free gateways with failover), Kilo AI Gateway (`:free` models answer anonymously — default is the vision-capable Nemotron 3 Nano Omni), OVH AI Endpoints (anonymous free tier)
-- **Free with a free key:** OpenCode Zen*, Aion Labs, Google Gemini, Groq, Cerebras, SambaNova, NVIDIA NIM, Z.ai (GLM), Agnes AI, Hugging Face, Pollinations, OrcaRouter, Runcrate, BazaarLink, Plugsky, DeepInfra, Novita, Hyperbolic, AIML API
+- **Free with a free key:** OpenCode Zen*, FreeAI†, Aion Labs, Google Gemini, Groq, Cerebras, SambaNova, NVIDIA NIM, Z.ai (GLM), Agnes AI, Hugging Face, Pollinations, OrcaRouter, Runcrate, BazaarLink, Plugsky, DeepInfra, Novita, Hyperbolic, AIML API
 - **Bring your own key:** OpenAI, Anthropic (Claude), Mistral, DeepSeek, xAI (Grok), Together, Fireworks, Perplexity, Cohere, OpenRouter (free models labelled)
 - **Local / self-hosted:** Ollama, LM Studio, Laya Decision, SubQ (Savant), OmniRoute gateway, Free-LLM Router (localhost:4000)
+
+†FreeAI (freeai.com) is a free OpenAI-compatible API with a free token (Settings → API). Its endpoint currently sends no CORS headers for this app's origin, so browser/WebView chats may fall back to FLM Free with a notice.
 
 \*Zen's chat endpoint sends no CORS headers, so browsers cannot call it directly — chats automatically route through FLM Free with a visible notice. The model list still syncs live from Zen.
 
