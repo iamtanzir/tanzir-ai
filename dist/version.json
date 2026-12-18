@@ -1,12 +1,12 @@
 {
-  "version": "1.1.50",
+  "version": "1.1.51",
   "channel": "Stable",
   "date": "2026-12-18",
   "released": "18 Dec 2026",
-  "note": "Stable release v1.1.50 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
+  "note": "Stable release v1.1.51 — বিস্তারিত CHANGELOG.md/version.json-এ দেখুন। Reload করুন।",
   "notes": [
-    "🆓 FreeAI provider যোগ হয়েছে: free token দিয়ে ৩৮৮টা free model, মিনিটে ১০০ request, daily cap নেই।",
-    "⚠️ FreeAI-র API এ CORS নেই — call fail হলে chat স্বয়ংক্রিয়ভাবে FLM Free-তে failover হবে।",
-    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v79)।"
+    "🔁 Model-fallback chain: একটা মডেল limit/error-এ পড়লে পরের free মডেলে স্বয়ংক্রিয় retry — chat থেমে যাবে না।",
+    "🆓 FreeAI-র মডেল-লিস্ট live /models থেকে যাচাই করা ৯টা free id দিয়ে ঠিক করা হয়েছে।",
+    "🛠️ Service worker cache bump হয়েছে (tanzir-ai-v80)।"
   ]
 }

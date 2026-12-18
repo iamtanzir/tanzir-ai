@@ -4766,7 +4766,7 @@ ${text}</tr>
 
   /* Tanzir AI — multi-provider chat (OpenAI-compatible + Anthropic) */
 
-  const APP_VERSION = "1.1.50";
+  const APP_VERSION = "1.1.51";
   const APP_CHANNEL = "Stable";
   const APP_RELEASE_DATE = "18 Dec 2026";
   const STORAGE_PREFIX = "tanzirai:";
@@ -4825,7 +4825,18 @@ ${text}</tr>
     freeai: { id:"freeai", label:"FreeAI (FREE models)", type:"openai", needsKey:true, auth:"bearer", failover:"flm",
       endpoint:"https://www.freeai.com/api/v1/chat/completions",
       hint:"freeai.com → Settings → API → Create token (free)। নোট: browser/WebView থেকে CORS block হতে পারে — সেক্ষেত্রে FLM Free দিয়ে উত্তর আসবে।",
-      models:[{id:"auto/coding:free",label:"Auto (best free model)",vision:false,free:true}]},
+      // Verified against the live /models response (18 Dec 2026) with a real
+      // token: these are the free ids the API actually exposes. The site's
+      // "388 free models" is the pool behind auto/*, not selectable ids.
+      models:[
+        {id:"auto/coding:free",label:"Auto: coding (free)",vision:false,free:true,ctx:128000},
+        {id:"auto/chat:free",label:"Auto: fast chat (free)",vision:false,free:true,ctx:128000},
+        {id:"auto/reasoning:free",label:"Auto: reasoning (free)",vision:false,free:true,ctx:128000},
+        {id:"cheaperinference/nemotron-3.5-lightning-free",label:"Nemotron 3.5 Lightning (free)",vision:false,free:true},
+        {id:"cheaperinference/glyph-cluster",label:"Glyph Cluster (free)",vision:false,free:true},
+        {id:"cheaperinference/arrow-2.5",label:"Arrow 2.5 (free)",vision:false,free:true},
+        {id:"cheaperinference/beam-contributor",label:"Beam Contributor (free)",vision:false,free:true},
+        {id:"cheaperinference/subq-savant-1.4",label:"SubQ Savant 1.4 (free)",vision:false,free:true}]},
     agnes: { id:"agnes", label:"Agnes AI (FREE)", type:"openai", needsKey:true, auth:"bearer",
       endpoint:"https://apihub.agnes-ai.com/v1/chat/completions",
       // Agnes' OpenAI-compatible gateway is strict about optional fields: it does
@@ -8634,6 +8645,31 @@ ${text}</tr>
     } catch (e) {}
   }
 
+  // A model hitting its rate/token limit must not end the chat: retry the same
+  // request on the provider's next free model. The chain is the selected model
+  // first, then the other free ones, capped so one turn never fans out forever.
+  function modelFallbackChain(primaryModel, models, maxModels = 3) {
+    const ids = [];
+    const push = (id) => { const s = String(id || ""); if (s && !ids.includes(s)) ids.push(s); };
+    push(primaryModel);
+    const list = Array.isArray(models) ? models : [];
+    list.filter((m) => m && m.free === true).forEach((m) => push(m.id));
+    list.forEach((m) => push(m && m.id));
+    return ids.slice(0, Math.max(1, Number(maxModels) || 3));
+  }
+  // Only errors where another model can plausibly help are retried: rate limits,
+  // server errors and network failures. Auth/validation errors (400/401/403/404)
+  // repeat on every model, so they surface immediately.
+  function isRetryableModelError(e) {
+    if (!e || e.name === "AbortError") return false;
+    const status = Number(e.status) || 0;
+    if (status === 429) return true;
+    if (status >= 500) return true;
+    if (status >= 400) return false;
+    if (e instanceof TypeError) return true;
+    return false;
+  }
+
   async function sendMessage() {
     if (state.sending) return;
     const text = inputEl.value.trim();
@@ -8913,9 +8949,29 @@ ${text}</tr>
         // configured fallback without asking the user to switch providers. Any
         // partial text from the failed attempt is discarded first.
         const runOpenAI = async (p, msgs, callOpts) => {
-          if (state.settings.streaming) await openaiChat(p, msgs, { ...callOpts, stream: true }, streamPush);
-          else accumulated = await openaiChat(p, msgs, { ...callOpts, stream: false }, null);
-          if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
+          const chain = modelFallbackChain(callOpts.model, getProviderModels(p.id));
+          let lastErr = null;
+          for (let i = 0; i < chain.length; i++) {
+            const tryModel = chain[i];
+            if (i > 0) {
+              // A failed attempt may have streamed partial text: clear it so an
+              // answer is never a mix of two models, and re-aim the runtime block.
+              accumulated = "";
+              if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; streamDirty = false; }
+              contentDiv.innerHTML = renderMarkdown(fallbackNotice + "_(" + friendlyModelName(p, chain[i - 1]) + " সীমা/ত্রুটিতে পড়েছে — " + friendlyModelName(p, tryModel) + " দিয়ে আবার চেষ্টা…)_\n\n");
+              msgs = remapSystemRuntime(msgs, p, tryModel);
+            }
+            try {
+              if (state.settings.streaming) await openaiChat(p, msgs, { ...callOpts, model: tryModel, stream: true }, streamPush);
+              else accumulated = await openaiChat(p, msgs, { ...callOpts, model: tryModel, stream: false }, null);
+              if (!state.settings.streaming) contentDiv.innerHTML = renderMarkdown(fallbackNotice + accumulated);
+              return;
+            } catch (e) {
+              lastErr = e;
+              if (!isRetryableModelError(e) || state.abortController.signal.aborted) throw e;
+            }
+          }
+          throw lastErr;
         };
         try {
           await runOpenAI(provider, apiMessages, opts);

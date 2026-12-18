@@ -80,6 +80,35 @@ test("estimateTokens counts text and image placeholders", () => {
   assert.equal(app.estimateTokens(withImage), Math.ceil((4 + "\n[Attached image]\n".length) / 4));
 });
 
+test("modelFallbackChain: selected model first, then free models, capped", () => {
+  const app = loadFromApp(["modelFallbackChain"]);
+  const models = [
+    { id: "paid-a", free: false },
+    { id: "free-b", free: true },
+    { id: "free-c", free: true },
+    { id: "free-d", free: true },
+  ];
+  const chain = (primary, list, max) => app.modelFallbackChain(primary, list, max).join(",");
+  assert.equal(chain("free-c", models), "free-c,free-b,free-d");
+  assert.equal(chain("free-c", models, 2), "free-c,free-b");
+  assert.equal(chain("", models), "free-b,free-c,free-d");
+  assert.equal(chain("paid-a", models), "paid-a,free-b,free-c");
+  assert.equal(chain("solo", null), "solo");
+});
+
+test("isRetryableModelError: retries limits/server/network only", () => {
+  const app = loadFromApp(["isRetryableModelError"]);
+  const err = (props) => Object.assign(new Error("x"), props);
+  assert.equal(app.isRetryableModelError(err({ status: 429 })), true);
+  assert.equal(app.isRetryableModelError(err({ status: 500 })), true);
+  assert.equal(app.isRetryableModelError(err({ status: 503 })), true);
+  assert.equal(app.isRetryableModelError(err({ status: 400 })), false);
+  assert.equal(app.isRetryableModelError(err({ status: 401 })), false);
+  assert.equal(app.isRetryableModelError(err({ status: 404 })), false);
+  assert.equal(app.isRetryableModelError(err({ name: "AbortError", status: 429 })), false);
+  assert.equal(app.isRetryableModelError(null), false);
+});
+
 test("runSafely isolates a failing panel render", () => {
   const app = loadFromApp(["runSafely"], { console: { warn() {}, log() {} } });
   assert.equal(app.runSafely(() => 42), 42);

@@ -4,7 +4,21 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.50 — 18 Dec 2026 (current stable)
+## v1.1.51 — 18 Dec 2026 (current stable)
+
+- 🔁 **Model-fallback chain** — একটা মডেল rate/token limit-এ (429), server
+  error (5xx) বা network failure-এ পড়লে chat আর থেমে যায় না: একই
+  provider-এর পরের free মডেলে স্বয়ংক্রিয়ভাবে আবার চেষ্টা হয় (সর্বোচ্চ ৩টা
+  মডেল)। চেষ্টার মাঝে আংশিক উত্তর মুছে নতুন মডেলের notice দেখানো হয়, তাই
+  দুই মডেলের উত্তর মিশে যায় না। Auth/validation error (400/401/403/404)
+  retry হয় না — সেখানে মডেল বদলালেও লাভ নেই।
+- 🆓 **FreeAI-র মডেল-লিস্ট live /models থেকে ঠিক করা** — token দিয়ে যাচাই
+  করা ৯টা free id (`auto/coding:free`, `auto/chat:free`,
+  `auto/reasoning:free` + ৫টা `cheaperinference/*`)। সাইটে লেখা ৩৮৮ সংখ্যাটা
+  ওদের ভেতরের pool, selectable id নয়।
+- 🛠️ Service worker cache: `tanzir-ai-v80`.
+
+## v1.1.50 — 18 Dec 2026
 
 - 🆓 **FreeAI provider যোগ হয়েছে** (41তম built-in) — freeai.com-এর
   OpenAI-compatible API: free token (Settings → API), ৩৮৮টা free model,
