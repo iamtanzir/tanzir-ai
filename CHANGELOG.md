@@ -4,7 +4,19 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.51 — 18 Dec 2026 (current stable)
+## v1.1.52 — 21 Dec 2026 (current stable)
+
+- 👁️ **Jina AI provider যোগ হয়েছে** (42তম built-in) — `jina-vlm`
+  (text + image → text, 32k context) OpenAI-compatible chat endpoint দিয়ে।
+  live যাচাই: `api.jina.ai/v1/models` key ছাড়াই এই মডেল দেখায়, আর
+  `/v1/chat/completions` route আছে (key ছাড়া 401, 404 নয়)।
+  `jina-decision-v1` যোগ করা হয়নি — সেটা একটা JSON decision/guardrail
+  মডেল, chat মডেল নয় (`/v1/decision` 404)।
+- 🛡️ **Agent Space যোগ হয়েছে** (`.agent-space/`) — STATE, ARTIFACTS (APK/AAB
+  নিজে hash করা, release SHA256SUMS-এর সাথে মিলেছে), DECISIONS, HANDOFF।
+- 🛠️ Service worker cache: `tanzir-ai-v81`.
+
+## v1.1.51 — 18 Dec 2026
 
 - 🔁 **Model-fallback chain** — একটা মডেল rate/token limit-এ (429), server
   error (5xx) বা network failure-এ পড়লে chat আর থেমে যায় না: একই

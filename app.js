@@ -4,9 +4,9 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.51";
+const APP_VERSION = "1.1.52";
 const APP_CHANNEL = "Stable";
-const APP_RELEASE_DATE = "18 Dec 2026";
+const APP_RELEASE_DATE = "21 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
 const SETTINGS_KEY = STORAGE_PREFIX + "settings";
 const APIKEYS_KEY = STORAGE_PREFIX + "apikeys";
@@ -75,6 +75,15 @@ const BUILTIN_PROVIDERS = {
       {id:"cheaperinference/arrow-2.5",label:"Arrow 2.5 (free)",vision:false,free:true},
       {id:"cheaperinference/beam-contributor",label:"Beam Contributor (free)",vision:false,free:true},
       {id:"cheaperinference/subq-savant-1.4",label:"SubQ Savant 1.4 (free)",vision:false,free:true}]},
+  // Jina AI — search-foundation API. Verified live (21 Dec 2026): /v1/models
+  // is public and lists jina-ai/jina-vlm (text+image → text, 32k ctx), and
+  // /v1/chat/completions exists (401 without a key, not 404). jina-decision-v1
+  // is a JSON decision/guardrail model, NOT a chat model (its page is Rank &
+  // Decision and /v1/decision is 404), so only the VLM ships here.
+  jina: { id:"jina", label:"Jina AI (vision)", type:"openai", needsKey:true, auth:"bearer", supportsImages:true, failover:"flm",
+    endpoint:"https://api.jina.ai/v1/chat/completions",
+    hint:"jina.ai → API dashboard → API key। jina-vlm ছবি+টেক্সট পড়ে, খুব সস্তা।",
+    models:[{id:"jina-ai/jina-vlm",label:"Jina VLM (vision)",vision:true,ctx:32768}]},
   agnes: { id:"agnes", label:"Agnes AI (FREE)", type:"openai", needsKey:true, auth:"bearer",
     endpoint:"https://apihub.agnes-ai.com/v1/chat/completions",
     // Agnes' OpenAI-compatible gateway is strict about optional fields: it does

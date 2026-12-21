@@ -101,7 +101,7 @@ Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
 - **SVG logos clip at viewBox edges.** Always leave ≥6 units of margin
   and verify a rendered screenshot at shipping size (banner 1200×630,
   title logo ~38px) before committing geometry changes.
-- **Provider counts drift.** Built-in count (41, derived by parser) ≠
+- **Provider counts drift.** Built-in count (42, derived by parser) ≠
   preset catalog count (models.dev, 305+, live). Banner/README numbers
   must say which system they mean. Enforced by
   `scripts/check-claims.js` in every `npm run build`: built-in count is
