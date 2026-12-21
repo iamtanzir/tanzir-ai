@@ -66,10 +66,13 @@ Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
   (v1.1.49 → v1.1.53) by repeatedly forcing the cadence guard; every tag
   paid for a full all-platform CI run. Owner feedback: this is the exact
   churn the cadence rule exists to stop. Prevention is mechanical:
-  `scripts/bump-version.js` now refuses `--force` when 2+ tags were
+  `scripts/bump-version.js` now refuses `--force` when any tag was
   created in the last 24h unless `RELEASE_FORCE_OWNER=1` is set (only
   after the owner explicitly asks for a release). Batch work on the
   current version; refresh binaries of the same version for small fixes.
+  Owner rule: the owner decides every version bump. If a change truly
+  cannot reach users without a new version (e.g. something delivered
+  through the updater), do NOT bump: note it and ask the owner.
 - **JAVA_HOME does not persist across tool shells.** Every shell that
   runs Gradle MUST set `$env:JAVA_HOME` + `$env:ANDROID_HOME` at the top
   and verify `java.exe` exists first. Windows Temp wipes can delete the

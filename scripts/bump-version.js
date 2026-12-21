@@ -104,7 +104,7 @@ if (force && process.env.RELEASE_FORCE_OWNER !== "1") {
       .map((line) => line.split(" "))
       .filter(([ts]) => Date.now() / 1000 - Number(ts) < 24 * 3600)
       .map(([, name]) => name);
-    if (recent.length >= 2) {
+    if (recent.length >= 1) {
       console.error("✖ Version churn guard — " + recent.length + " tag(s) in the last 24h: " + recent.join(", "));
       console.error("   Batch the work on the current version instead (same-version binary refresh is allowed).");
       console.error("   Owner explicitly asked for a release just now? Re-run with RELEASE_FORCE_OWNER=1.");

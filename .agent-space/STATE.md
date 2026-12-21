@@ -3,24 +3,26 @@
 - **Objective:** Mr.Robot by Tanzir stays verifiably shippable: every release built, tested, hashed and documented.
 - **Phase:** shipped
 - **Last checkpoint:** 2026-12-21
-- **Version:** 1.1.51
+- **Version:** 1.1.53
 
 ## Done (verified)
 
-- v1.1.51 released with 19 assets — CI run `50281060690` (success), tag/release `v1.1.51` at `7e76a7e`.
+- v1.1.53 released with 19 assets — CI run `50806295349` (success), tag/release `v1.1.53` at `61c148e`.
 - APK and AAB match the release `SHA256SUMS.txt` byte-for-byte — see `ARTIFACTS.md` + `evidence/SHA256SUMS.txt`.
-- Unit suite 17/17 pass (`npm test`) in the v1.1.51 build cycle.
-- Version + claims guards pass (`npm run build`) with 41 built-in providers derived from code.
+- Unit suite 19/19 pass (`npm test`): app.js pure functions, guards, native hub, model chain, URL extraction, Reader fetch.
+- Version + claims guards pass (`npm run build`) with 42 built-in providers derived from code.
 - Play Protect no longer flags the sideloaded APK after `REQUEST_INSTALL_PACKAGES` removal — user-verified on phone (15 Dec 2026).
+- Keyless Jina Reader verified live (`r.jina.ai` 200, CORS open); pasted links are read into the request only.
 
 ## Next move
 
-1. Phone test of the update button: download → system installer → browser fallback.
-2. Publish the AAB to a Google Play track (needs the owner's Play Console).
-3. Configure Android keystore + Apple signing secrets so CI builds signed artifacts.
+1. Phone test: update button (download → system installer → browser fallback) and voice loop (mic → STT → chat → TTS).
+2. Jina Search / embeddings / rerank / decisions need the owner's Jina API key (free 10M tokens) before they can be added.
+3. Publish the AAB to a Google Play track (needs the owner's Play Console).
 
 ## Blockers / not testable here
 
-- Vercel Git check disconnected — verify/fix in the Vercel dashboard (owner access).
-- FreeAI (`freeai.com`) API is CORS-blocked for this app's origin (live-verified 18 Dec 2026) — usable only through a proxy; chats fail over to FLM Free.
+- Voice end-to-end needs a microphone — not available in this environment (TTS pipeline verified: start/end events fired).
+- Jina key-gated services (search, embeddings, rerank, decisions) — no key provided yet.
 - Play Console and Apple signing require owner credentials/secrets.
+- Vercel Git check disconnected — verify in the Vercel dashboard (owner access).
