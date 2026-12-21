@@ -62,6 +62,14 @@ the same rule.
 
 Hard-won lessons, 09–14 Dec 2026. Check here before building/uploading.
 
+- **Version churn (21 Dec 2026).** Five tags went out in one day
+  (v1.1.49 → v1.1.53) by repeatedly forcing the cadence guard; every tag
+  paid for a full all-platform CI run. Owner feedback: this is the exact
+  churn the cadence rule exists to stop. Prevention is mechanical:
+  `scripts/bump-version.js` now refuses `--force` when 2+ tags were
+  created in the last 24h unless `RELEASE_FORCE_OWNER=1` is set (only
+  after the owner explicitly asks for a release). Batch work on the
+  current version; refresh binaries of the same version for small fixes.
 - **JAVA_HOME does not persist across tool shells.** Every shell that
   runs Gradle MUST set `$env:JAVA_HOME` + `$env:ANDROID_HOME` at the top
   and verify `java.exe` exists first. Windows Temp wipes can delete the
@@ -246,3 +254,22 @@ the dashboard build log before touching repo code for them. (Learned
 09–10 Dec 2026: Workers Builds failed on consecutive commits while
 Actions/Pages/local builds were all green; root cause was the assets
 directory above, and the fix verified with a wrangler dry-run.)
+
+## URL inventory rule (permanent, 21 Dec 2026)
+
+When the user sends any link/URL, inventory the WHOLE offering before
+concluding anything:
+
+- open every product/API page it links to, not just the landing page;
+- list each service with: free tier (and its limit), key required or not,
+  API shape (OpenAI-compatible / JSON / MCP / plain text), and whether it
+  is callable from our origin (CORS probe, not a guess);
+- only then say what can be integrated, and label each service
+  integrated / key-gated / needs-a-feature / not-applicable.
+
+Never present a partial look as a complete conclusion, and never skip a
+service because it "looks unrelated" — check it first. (Owner feedback,
+21 Dec 2026: Jina's reader/search/embeddings/rerank/decisions/MCP surface
+was half-reported; the real endpoints were `/v1/decisions`, `/v1/rerank`,
+`/v1/embeddings`, `/v1/chat/completions`, all key-gated except
+`r.jina.ai`.)

@@ -4,7 +4,7 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 
-const APP_VERSION = "1.1.52";
+const APP_VERSION = "1.1.53";
 const APP_CHANNEL = "Stable";
 const APP_RELEASE_DATE = "21 Dec 2026";
 const STORAGE_PREFIX = "tanzirai:";
@@ -3939,6 +3939,36 @@ function isRetryableModelError(e) {
   return false;
 }
 
+// Keyless Jina Reader: pasted links are opened as readable text and given to
+// the model for THIS request only (never saved into history). r.jina.ai is
+// verified CORS-open and needs no key; any failure leaves the message as-is.
+function extractUrls(text, max = 2) {
+  const found = String(text || "").match(/https?:\/\/[^\s<>"'`]+/gi) || [];
+  const urls = [];
+  for (const raw of found) {
+    // Strip trailing sentence punctuation, including the Bengali danda
+    // (U+0964, written as an escape so it can never be lost in editing).
+    const url = raw.replace(/[.,;:!?)\]\u0964]+$/, "");
+    if (!urls.includes(url)) urls.push(url);
+    if (urls.length >= max) break;
+  }
+  return urls;
+}
+async function fetchReadablePage(url, timeoutMs = 15000, maxChars = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch("https://r.jina.ai/" + url, { signal: controller.signal, headers: { Accept: "text/plain" } });
+    if (!res.ok) return "";
+    const text = String((await res.text()) || "").trim();
+    return text.slice(0, maxChars);
+  } catch (e) {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function sendMessage() {
   if (state.sending) return;
   const text = inputEl.value.trim();
@@ -4160,6 +4190,26 @@ async function sendMessage() {
       responseModel = visionRouteModel;
       fallbackNotice = "_(ছবির জন্য vision মডেল **" + friendlyModelName(provider, visionRouteModel) + "** দিয়ে উত্তর দেওয়া হচ্ছে — তোমার নির্বাচিত মডেল " + friendlyModelName(provider, model) + " টেক্সটের জন্য আগের মতোই থাকবে।)_\n\n";
       contentDiv.innerHTML = renderMarkdown(fallbackNotice);
+    }
+    // A pasted link is read into THIS request only (Jina Reader, keyless):
+    // the saved chat keeps exactly what the user typed.
+    if (!onDevice && navigator.onLine !== false) {
+      const lastUser = [...apiMessages].reverse().find((m) => m && m.role === "user");
+      const urls = lastUser ? extractUrls(openAIContentText(lastUser.content)) : [];
+      if (urls.length) {
+        const pages = await Promise.all(urls.map((u) => fetchReadablePage(u)));
+        const readable = pages
+          .map((p, i) => (p ? "Link: " + urls[i] + "\n" + p : ""))
+          .filter(Boolean)
+          .join("\n\n");
+        if (readable) {
+          const block = "The user pasted these links; their page content was read automatically (use it, do not repeat it verbatim):\n\n" + readable;
+          if (Array.isArray(lastUser.content)) lastUser.content.push({ type: "text", text: block });
+          else lastUser.content = String(lastUser.content || "") + "\n\n" + block;
+          fallbackNotice += "_(" + urls.map((u) => u.replace(/^https?:\/\//, "").slice(0, 40)).join(", ") + " লিংক পড়া হয়েছে)_\n\n";
+          contentDiv.innerHTML = renderMarkdown(fallbackNotice);
+        }
+      }
     }
 
     // Coalesce streaming paints: re-parsing the whole accumulated answer on

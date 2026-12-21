@@ -109,6 +109,31 @@ test("isRetryableModelError: retries limits/server/network only", () => {
   assert.equal(app.isRetryableModelError(null), false);
 });
 
+test("extractUrls finds, dedupes and caps links", () => {
+  const app = loadFromApp(["extractUrls"]);
+  assert.equal(
+    app.extractUrls("দেখো https://a.example/x আর https://a.example/x, https://b.example/y\u0964 আর https://c.example/z").join(" "),
+    "https://a.example/x https://b.example/y",
+  );
+  assert.equal(app.extractUrls("https://only.example/path?q=1.").join(" "), "https://only.example/path?q=1");
+  assert.equal(app.extractUrls("no links here").length, 0);
+  assert.equal(app.extractUrls("https://a.example https://b.example", 1).join(" "), "https://a.example");
+});
+
+test("fetchReadablePage reads through r.jina.ai and degrades to empty", async () => {
+  const calls = [];
+  const stub = async (url) => { calls.push(url); return { ok: true, text: async () => "x".repeat(50) }; };
+  const app = loadFromApp(["fetchReadablePage"], { fetch: stub, setTimeout, clearTimeout, AbortController });
+  assert.equal(await app.fetchReadablePage("https://example.com", 1000, 10), "x".repeat(10));
+  assert.deepEqual(calls, ["https://r.jina.ai/https://example.com"]);
+
+  const notOk = loadFromApp(["fetchReadablePage"], { fetch: async () => ({ ok: false, text: async () => "" }), setTimeout, clearTimeout, AbortController });
+  assert.equal(await notOk.fetchReadablePage("https://example.com"), "");
+
+  const throwing = loadFromApp(["fetchReadablePage"], { fetch: async () => { throw new TypeError("Failed to fetch"); }, setTimeout, clearTimeout, AbortController });
+  assert.equal(await throwing.fetchReadablePage("https://example.com"), "");
+});
+
 test("runSafely isolates a failing panel render", () => {
   const app = loadFromApp(["runSafely"], { console: { warn() {}, log() {} } });
   assert.equal(app.runSafely(() => 42), 42);

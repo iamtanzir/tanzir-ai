@@ -89,6 +89,32 @@ if (cadence && !force) {
   }
 }
 
+// --- Churn guard -----------------------------------------------------------
+// Even --force must not mint a release on top of recent ones: five tags went
+// out in one day on 21 Dec 2026 by repeatedly forcing. An owner-approved
+// release sets RELEASE_FORCE_OWNER=1 explicitly.
+if (force && process.env.RELEASE_FORCE_OWNER !== "1") {
+  try {
+    const recent = git([
+      "for-each-ref", "--sort=-creatordate", "--count=10",
+      "--format=%(creatordate:unix) %(refname:short)", "refs/tags",
+    ])
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split(" "))
+      .filter(([ts]) => Date.now() / 1000 - Number(ts) < 24 * 3600)
+      .map(([, name]) => name);
+    if (recent.length >= 2) {
+      console.error("✖ Version churn guard — " + recent.length + " tag(s) in the last 24h: " + recent.join(", "));
+      console.error("   Batch the work on the current version instead (same-version binary refresh is allowed).");
+      console.error("   Owner explicitly asked for a release just now? Re-run with RELEASE_FORCE_OWNER=1.");
+      process.exit(1);
+    }
+  } catch {
+    // No git history / tags: never block a build for this.
+  }
+}
+
 const pkgPath = path.join(root, "package.json");
 const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 const oldVersion = pkg.version;

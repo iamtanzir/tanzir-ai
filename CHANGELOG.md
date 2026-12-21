@@ -4,7 +4,29 @@ All releases are published on the **Stable** channel. The version shown in the
 sidebar, the PWA manifest, `version.json`, `package.json` and this file must
 always match; `npm run build` enforces it with `scripts/check-versions.js`.
 
-## v1.1.52 — 21 Dec 2026 (current stable)
+## v1.1.53 — 21 Dec 2026 (current stable)
+
+- 📝 এই release-এর বিস্তারিত লিখুন (এই নোট CHANGELOG.md-এ থাকবে)।
+- 🛠️ Service worker cache: `tanzir-ai-v84`.
+
+## v9.9.9 — test
+
+- 📝 এই release-এর বিস্তারিত লিখুন (এই নোট CHANGELOG.md-এ থাকবে)।
+- 🛠️ Service worker cache: `tanzir-ai-v83`.
+
+## v1.1.53 — 21 Dec 2026
+
+- 🔗 **চ্যাটে পেস্ট করা লিংক নিজে পড়ে** — বার্তায় URL থাকলে Jina Reader
+  (`r.jina.ai`, key ছাড়াই কাজ করে, CORS open) দিয়ে পেজের লেখা আনা হয়
+  এবং শুধু সেই request-এ মডেলকে দেওয়া হয়; সেভ করা চ্যাটে হুবহু আপনি যা
+  লিখেছেন সেটাই থাকে। সর্বোচ্চ ২টা লিংক, প্রতি পেজ ৮,০০০ অক্ষর,
+  ১৫ সেকেন্ড timeout — ব্যর্থ হলে বার্তা অপরিবর্তিত থাকে। বাংলা দাঁড়ি
+  (U+0964) সহ trailing punctuation URL থেকে বাদ যায়।
+- 🧪 Test: `extractUrls` ও `fetchReadablePage` (stub fetch দিয়ে) — মোট
+  ১৯/১৯ pass।
+- 🛠️ Service worker cache: `tanzir-ai-v82`.
+
+## v1.1.52 — 21 Dec 2026
 
 - 👁️ **Jina AI provider যোগ হয়েছে** (42তম built-in) — `jina-vlm`
   (text + image → text, 32k context) OpenAI-compatible chat endpoint দিয়ে।

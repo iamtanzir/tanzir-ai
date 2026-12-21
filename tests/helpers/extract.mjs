@@ -51,7 +51,7 @@ function skipRegex(src, start) {
 //   function NAME(...) { ... }   -> balanced braces
 //   const NAME = ...;            -> terminating semicolon at depth 0
 export function extractDeclaration(src, name) {
-  const fn = new RegExp(`^function ${name}\\(`, "m").exec(src);
+  const fn = new RegExp(`^(?:async\\s+)?function ${name}\\(`, "m").exec(src);
   const cn = fn ? null : new RegExp(`^const ${name}\\s*=`, "m").exec(src);
   const m = fn || cn;
   if (!m) throw new Error(`declaration ${name} not found in app.js`);
